@@ -96,6 +96,12 @@
     .empty-msg { text-align: center; color: var(--muted); padding: 40px 10px; }
     .status-msg { margin-top: 12px; font-weight: 600; text-align: center; }
 
+    .banner-msg {
+      background: #dcfce7; border: 1px solid #86efac; color: #166534;
+      padding: 12px 16px; border-radius: 8px; font-weight: 600;
+      text-align: center; max-width: 800px; margin: 0 auto 20px auto;
+    }
+
     .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
     .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
     table { width: 100%; border-collapse: collapse; background: #fff; font-size: 0.92rem; }
@@ -138,9 +144,10 @@
   </div>
 
   <div id="homeView" class="hidden">
+    <div id="homeBanner" class="banner-msg hidden"></div>
     <h1 style="text-align:center;">בחר פעולה לביצוע</h1>
     <div class="menu-grid">
-      <div class="menu-card" onclick="showView('wearoutView')">
+      <div class="menu-card" onclick="openWearoutView()">
         <h2>יצירת בקשת בלאי</h2>
         <p>איתור אתר, בחירת פריטים מהמלאי והגשת בקשת בלאי</p>
       </div>
@@ -198,7 +205,7 @@
     <div class="card">
       <div class="toolbar">
         <div style="flex:1; min-width:240px;">
-          <input type="text" id="reqFilterInput" placeholder="חיפוש לפי מספר אתר, שם אתר, מק״ט, ברקוד או מגיש..." style="margin:0;" oninput="renderRequestsTable()" />
+          <input type="text" id="reqFilterInput" placeholder="חיפוש לפי מק״ט, טבוע, מחסן, תאריך או הערות..." style="margin:0;" oninput="renderRequestsTable()" />
         </div>
         <div style="display:flex; gap:10px;">
           <button class="btn btn-outline" onclick="loadSubmissions()">רענן נתונים</button>
@@ -210,19 +217,20 @@
         <table>
           <thead>
             <tr>
+              <th>מקט</th>
+              <th>טבוע</th>
+              <th>מחסן</th>
+              <th>כמות</th>
               <th>תאריך</th>
-              <th>מגיש</th>
-              <th>site_id</th>
-              <th>site_name</th>
-              <th>item_id</th>
-              <th>item_name</th>
-              <th>barcode</th>
-              <th>amount</th>
+              <th>סוג</th>
+              <th>סטאטוס</th>
+              <th>מס תעודה</th>
+              <th>סוג פעולה</th>
               <th>הערות</th>
             </tr>
           </thead>
           <tbody id="requestsTableBody">
-            <tr><td colspan="9" class="empty-msg">טוען נתונים...</td></tr>
+            <tr><td colspan="10" class="empty-msg">טוען נתונים...</td></tr>
           </tbody>
         </table>
       </div>
@@ -260,6 +268,16 @@
     return Math.floor(val);
   }
 
+  function formatDateDDMMYYYY(dateInput) {
+    if (!dateInput) return "";
+    const d = new Date(dateInput);
+    if (isNaN(d.getTime())) return "";
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const yyyy = d.getFullYear();
+    return dd + "/" + mm + "/" + yyyy;
+  }
+
   function showView(viewId) {
     ["authView", "homeView", "wearoutView", "requestsView"].forEach(id => {
       document.getElementById(id).classList.add("hidden");
@@ -274,6 +292,23 @@
       topbar.classList.remove("hidden");
       backBtn.classList.toggle("hidden", viewId === "homeView");
     }
+  }
+
+  function openWearoutView() {
+    document.getElementById("homeBanner").classList.add("hidden");
+    currentSite = null;
+    siteItems = [];
+    selectedItems.clear();
+    document.getElementById("siteSearch").value = "";
+    document.getElementById("selectedSiteBadge").style.display = "none";
+    document.getElementById("itemFilter").value = "";
+    document.getElementById("itemFilter").disabled = true;
+    document.getElementById("availableCount").textContent = "0 פריטים";
+    document.getElementById("availableList").innerHTML = '<div class="empty-msg">בחר אתר למעלה כדי להציג את הפריטים שלו</div>';
+    document.getElementById("notes").value = "";
+    document.getElementById("statusMsg").textContent = "";
+    renderSelectedItems();
+    showView("wearoutView");
   }
 
   function switchAuthMode(mode) {
@@ -634,10 +669,10 @@
     const statusMsg = document.getElementById("statusMsg");
     btn.disabled = true;
     statusMsg.style.color = "var(--text)";
-    statusMsg.textContent = "שולח בקשה...";
+    statusMsg.textContent = "שומר בקשה ומעדכן כמות זמנית במלאי...";
 
     const submitterName = session.user?.user_metadata?.full_name || session.user?.email || "";
-    const payloadItems = Array.from(selectedItems.values()).map(({ _uid, ...rest }) => {
+    const itemsList = Array.from(selectedItems.values()).map(({ _uid, ...rest }) => {
       const hasBarcode = isValidBarcode(rest.barcode);
       const maxQty = getAvailableStock(rest);
       const safeQty = hasBarcode ? 1 : Math.min(Math.max(1, Number(rest.requested_qty) || 1), maxQty);
@@ -647,6 +682,7 @@
       };
     });
 
+    // 1. שמירת הבקשה בטבלת submissions
     const res = await fetch(SUPABASE_URL + "/rest/v1/submissions", {
       method: "POST",
       headers: { ...authHeaders(), "Prefer": "return=minimal" },
@@ -656,27 +692,66 @@
         submitter: submitterName,
         user_email: session.user?.email || "",
         notes: document.getElementById("notes").value.trim(),
-        selected_items: payloadItems
+        selected_items: itemsList
       }])
     });
 
     if (!res.ok) {
       const errText = await res.text();
       statusMsg.style.color = "var(--danger)";
-      statusMsg.textContent = "שגיאה בשמירה: " + errText;
+      statusMsg.textContent = "שגיאה בשמירת הבקשה: " + errText;
       btn.disabled = false;
       return;
     }
 
-    statusMsg.style.color = "var(--success)";
-    statusMsg.textContent = "בקשת הבלאי נוצרה ונשמרה בהצלחה!";
+    // 2. עדכון עמודת temp_amount בטבלת inventory עבור כל פריט בבקשה
+    let tempUpdateErrors = [];
+    for (const item of itemsList) {
+      const currentTemp = Number(item.temp_amount) || 0;
+      const newTemp = currentTemp + item.requested_qty;
+
+      let patchUrl = SUPABASE_URL + "/rest/v1/inventory?site_id=eq." + encodeURIComponent(String(currentSite.site_id)) +
+        "&item_id=eq." + encodeURIComponent(String(item.item_id));
+
+      if (isValidBarcode(item.barcode)) {
+        patchUrl += "&barcode=eq." + encodeURIComponent(String(item.barcode).trim());
+      } else {
+        patchUrl += "&or=(barcode.is.null,barcode.eq.)";
+      }
+
+      const patchRes = await fetch(patchUrl, {
+        method: "PATCH",
+        headers: { ...authHeaders(), "Prefer": "return=minimal" },
+        body: JSON.stringify({ temp_amount: newTemp })
+      });
+
+      if (!patchRes.ok) {
+        const patchErr = await patchRes.text();
+        tempUpdateErrors.push(item.item_id + ": " + patchErr);
+      }
+    }
+
+    // 3. חזרה לדף הראשי והצגת הודעת אישור
     selectedItems.clear();
-    renderAvailableItems();
-    renderSelectedItems();
+    const banner = document.getElementById("homeBanner");
+    banner.classList.remove("hidden");
+    if (tempUpdateErrors.length > 0) {
+      banner.style.background = "#fef9c3";
+      banner.style.borderColor = "#fde047";
+      banner.style.color = "#854d0e";
+      banner.textContent = "בקשת הבלאי נשמרה, אך חלק מעדכוני temp_amount נכשלו (בדוק הרשאת UPDATE ב-Supabase).";
+    } else {
+      banner.style.background = "#dcfce7";
+      banner.style.borderColor = "#86efac";
+      banner.style.color = "#166534";
+      banner.textContent = "בקשת הבלאי נוצרה בהצלחה ועמודת temp_amount עודכנה במלאי!";
+    }
+    showView("homeView");
   });
 
   // === חלק הצגת בקשות וייצוא CSV ===
   function openRequestsView() {
+    document.getElementById("homeBanner").classList.add("hidden");
     showView("requestsView");
     loadSubmissions();
   }
@@ -686,7 +761,7 @@
     const msgEl = document.getElementById("reqStatusMsg");
     const exportBtn = document.getElementById("exportCsvBtn");
 
-    tbody.innerHTML = '<tr><td colspan="9" class="empty-msg">טוען בקשות מהשרת...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="empty-msg">טוען בקשות מהשרת...</td></tr>';
     exportBtn.disabled = true;
     msgEl.textContent = "";
 
@@ -696,7 +771,7 @@
 
     if (!res.ok) {
       const errText = await res.text();
-      tbody.innerHTML = '<tr><td colspan="9" class="empty-msg" style="color:red;">שגיאה בטעינה: ' + escapeHtml(errText) + '</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="empty-msg" style="color:red;">שגיאה בטעינה: ' + escapeHtml(errText) + '</td></tr>';
       return;
     }
 
@@ -710,7 +785,7 @@
       }
       if (!Array.isArray(items)) items = [];
 
-      const dateStr = sub.created_at ? new Date(sub.created_at).toLocaleString("he-IL") : "";
+      const dateStr = formatDateDDMMYYYY(sub.created_at);
 
       items.forEach(item => {
         const hasBarcode = isValidBarcode(item.barcode);
@@ -718,15 +793,16 @@
         const amount = hasBarcode ? 1 : (Number(item.requested_qty) || 1);
 
         flattenedRows.push({
-          created_at: dateStr,
-          submitter: sub.submitter || "",
-          site_id: sub.site_id || item.site_id || "",
-          site_name: sub.site_name || item.site_name || "",
-          item_id: item.item_id || "",
-          item_name: item.item_name || "",
-          barcode: cleanBarcode,
-          amount: amount,
-          notes: sub.notes || ""
+          mkt: item.item_id || "",
+          tavua: cleanBarcode,
+          machsan: sub.site_id || item.site_id || "",
+          kamut: amount,
+          taarich: dateStr,
+          sug: "תעודה חדשה",
+          status: "טיוטה",
+          mis_teuda: "",
+          sug_peula: "גריעת מלאי",
+          hearot: sub.notes || ""
         });
       });
     });
@@ -745,12 +821,11 @@
     const q = document.getElementById("reqFilterInput").value.trim().toLowerCase();
     if (!q) return flattenedRows;
     return flattenedRows.filter(r =>
-      String(r.site_id).toLowerCase().includes(q) ||
-      String(r.site_name).toLowerCase().includes(q) ||
-      String(r.item_id).toLowerCase().includes(q) ||
-      String(r.item_name).toLowerCase().includes(q) ||
-      String(r.barcode).toLowerCase().includes(q) ||
-      String(r.submitter).toLowerCase().includes(q)
+      String(r.mkt).toLowerCase().includes(q) ||
+      String(r.tavua).toLowerCase().includes(q) ||
+      String(r.machsan).toLowerCase().includes(q) ||
+      String(r.taarich).toLowerCase().includes(q) ||
+      String(r.hearot).toLowerCase().includes(q)
     );
   }
 
@@ -767,22 +842,23 @@
     tbody.innerHTML = "";
 
     if (rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" class="empty-msg">לא נמצאו בקשות בלאי להצגה</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="empty-msg">לא נמצאו בקשות בלאי להצגה</td></tr>';
       return;
     }
 
     rows.forEach(r => {
       const tr = document.createElement("tr");
       tr.innerHTML =
-        "<td>" + escapeHtml(r.created_at) + "</td>" +
-        "<td>" + escapeHtml(r.submitter) + "</td>" +
-        "<td>" + escapeHtml(r.site_id) + "</td>" +
-        "<td>" + escapeHtml(r.site_name) + "</td>" +
-        "<td>" + escapeHtml(r.item_id) + "</td>" +
-        "<td>" + escapeHtml(r.item_name) + "</td>" +
-        "<td>" + (r.barcode ? '<span class="badge">' + escapeHtml(r.barcode) + '</span>' : "-") + "</td>" +
-        "<td><strong>" + r.amount + "</strong></td>" +
-        "<td>" + escapeHtml(r.notes) + "</td>";
+        "<td>" + escapeHtml(r.mkt) + "</td>" +
+        "<td>" + (r.tavua ? '<span class="badge">' + escapeHtml(r.tavua) + '</span>' : "-") + "</td>" +
+        "<td>" + escapeHtml(r.machsan) + "</td>" +
+        "<td><strong>" + r.kamut + "</strong></td>" +
+        "<td>" + escapeHtml(r.taarich) + "</td>" +
+        "<td>" + escapeHtml(r.sug) + "</td>" +
+        "<td>" + escapeHtml(r.status) + "</td>" +
+        "<td>" + escapeHtml(r.mis_teuda) + "</td>" +
+        "<td>" + escapeHtml(r.sug_peula) + "</td>" +
+        "<td>" + escapeHtml(r.hearot) + "</td>";
       tbody.appendChild(tr);
     });
   }
@@ -799,19 +875,32 @@
     const rows = getFilteredRows();
     if (rows.length === 0) return;
 
-    const headers = ["site id", "site name", "item_id", "item_name", "barcode", "amount"];
+    const headers = [
+      "מקט",
+      "טבוע",
+      "מחסן",
+      "כמות",
+      "תאריך",
+      "סוג",
+      "סטאטוס",
+      "מס תעודה",
+      "סוג פעולה",
+      "הערות"
+    ];
     const lines = [headers.join(",")];
 
     rows.forEach(r => {
-      const hasBarcode = isValidBarcode(r.barcode);
-      const amount = hasBarcode ? 1 : r.amount;
       lines.push([
-        csvEscape(r.site_id),
-        csvEscape(r.site_name),
-        csvEscape(r.item_id),
-        csvEscape(r.item_name),
-        csvEscape(hasBarcode ? r.barcode : ""),
-        csvEscape(amount)
+        csvEscape(r.mkt),
+        csvEscape(r.tavua),
+        csvEscape(r.machsan),
+        csvEscape(r.kamut),
+        csvEscape(r.taarich),
+        csvEscape(r.sug),
+        csvEscape(r.status),
+        csvEscape(r.mis_teuda),
+        csvEscape(r.sug_peula),
+        csvEscape(r.hearot)
       ].join(","));
     });
 
