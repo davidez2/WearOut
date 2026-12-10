@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>בדיקה ישירה מול Supabase REST API</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 24px; background: #f8fafc; max-width: 700px; margin: 0 auto; }
+    .box { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    .ok { color: #16a34a; font-weight: bold; }
+    .err { color: #dc2626; font-weight: bold; }
+    pre { background: #0f172a; color: #f8fafc; padding: 12px; border-radius: 6px; overflow-x: auto; direction: ltr; text-align: left; white-space: pre-wrap; }
+    button { padding: 10px 18px; font-size: 1rem; background: #2563eb; color: #fff; border: none; border-radius: 6px; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <h2>בדיקת חיבור ישירה ל-Supabase (ללא ספריות חיצוניות)</h2>
+
+  <div class="box">
+    <div>1. גישה ישירה לטבלת inventory: <span id="step1">בודק...</span></div>
+    <div>2. בדיקה ישירה לפונקציית search_sites: <span id="step2">ממתין...</span></div>
+  </div>
+
+  <div class="box">
+    <button onclick="runDirectTest()">הרץ בדיקה מחדש</button>
+    <h4>פלט טכני:</h4>
+    <pre id="log">מאתחל...</pre>
+  </div>
+
+  <script>
+    // === הכנס כאן את הפרטים שלך מתוך Supabase > Project Settings > API ===
+    const SUPABASE_URL = "https://efrvvyixqjyvnwblxsxq.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_SD1Dz96fmRwa8yQc6Ql3MA_sFMI4kVe";
+
+    const logEl = document.getElementById("log");
+    function addLog(msg) {
+      logEl.textContent += "\n" + msg;
+    }
+
+    async function runDirectTest() {
+      logEl.textContent = "מתחיל בדיקה ישירה (Native Fetch)...";
+      const s1 = document.getElementById("step1");
+      const s2 = document.getElementById("step2");
+
+      if (SUPABASE_URL.includes("YOUR_SUPABASE_URL")) {
+        s1.className = "err";
+        s1.textContent = "חסרים פרטי התחברות";
+        addLog("שגיאה: יש להזין את SUPABASE_URL ו-SUPABASE_ANON_KEY בקוד.");
+        return;
+      }
+
+      const headers = {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": "Bearer " + SUPABASE_ANON_KEY,
+        "Content-Type": "application/json"
+      };
+
+      // בדיקה 1: קריאה ישירה לטבלת inventory
+      try {
+        addLog("שולח בקשה ל-" + SUPABASE_URL + "/rest/v1/inventory?select=site_id,site_name&limit=1");
+        const res = await fetch(SUPABASE_URL + "/rest/v1/inventory?select=site_id,site_name&limit=1", { headers });
+        const text = await res.text();
+        if (!res.ok) throw new Error("HTTP " + res.status + ": " + text);
+        s1.className = "ok";
+        s1.textContent = "הצליח ✓";
+        addLog("תשובה מ-inventory: " + text);
+      } catch (err) {
+        s1.className = "err";
+        s1.textContent = "נכשל ✗";
+        addLog("שגיאה בשלב 1: " + err.message);
+      }
+
+      // בדיקה 2: קריאה ישירה לפונקציית search_sites
+      try {
+        addLog("שולח בקשה לפונקציית search_sites...");
+        const res = await fetch(SUPABASE_URL + "/rest/v1/rpc/search_sites", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ search_term: "1" })
+        });
+        const text = await res.text();
+        if (!res.ok) throw new Error("HTTP " + res.status + ": " + text);
+        s2.className = "ok";
+        s2.textContent = "הצליח ✓";
+        addLog("תשובה מ-search_sites: " + text.slice(0, 300));
+      } catch (err) {
+        s2.className = "err";
+        s2.textContent = "נכשל ✗";
+        addLog("שגיאה בשלב 2: " + err.message);
+      }
+    }
+
+    runDirectTest();
+  </script>
+</body>
+</html>
