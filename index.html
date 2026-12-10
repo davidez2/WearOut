@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>טופס הזמנת ציוד מהמלאי</title>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+      --success: #16a34a;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); }
+    .container { max-width: 1200px; margin: 0 auto; }
+    h1 { font-size: 1.6rem; margin-bottom: 20px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.95rem; }
+    input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+    .search-wrapper { position: relative; }
+    .autocomplete-list {
+      position: absolute;
+      top: 100%; right: 0; left: 0;
+      background: #fff;
+      border: 1px solid var(--border);
+      max-height: 260px;
+      overflow-y: auto;
+      z-index: 1000;
+      display: none;
+    }
+    .autocomplete-item {
+      padding: 10px 14px;
+      cursor: pointer;
+      border-bottom: 1px solid #f1f5f9;
+      display: flex;
+      justify-content: space-between;
+    }
+    .autocomplete-item:hover { background: #eff6ff; }
+    .selected-site-badge {
+      margin-top: 10px; padding: 8px 12px;
+      background: #eff6ff; border: 1px solid #bfdbfe;
+      border-radius: 6px; color: #1e40af; font-weight: 600;
+      display: none;
+    }
+    .board { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 820px) { .board { grid-template-columns: 1fr; } }
+    .column {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      min-height: 420px;
+      display: flex;
+      flex-direction: column;
+    }
+    .column-header {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 2px solid #f1f5f9; padding-bottom: 10px; margin-bottom: 12px;
+    }
+    .column-header h2 { margin: 0; font-size: 1.15rem; }
+    .filter-input { margin-bottom: 10px; font-size: 0.9rem !important; padding: 8px !important; }
+    .dropzone {
+      flex: 1; border: 2px dashed transparent; border-radius: 8px;
+      padding: 6px; overflow-y: auto; max-height: 500px;
+    }
+    .dropzone.drag-over { border-color: var(--primary); background: #eff6ff; }
+    .item-card {
+      background: #f8fafc; border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px; margin-bottom: 10px;
+      cursor: grab; user-select: none;
+    }
+    .item-card.in-selected { background: #f0fdf4; border-color: #bbf7d0; cursor: default; }
+    .item-title { font-weight: 700; font-size: 1rem; margin-bottom: 4px; }
+    .item-meta { font-size: 0.85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; }
+    .item-actions { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .btn { padding: 8px 14px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    .btn-add { background: #e2e8f0; color: var(--text); }
+    .btn-remove { background: #fee2e2; color: var(--danger); }
+    .btn-submit { background: var(--primary); color: #fff; font-size: 1.1rem; padding: 14px; width: 100%; }
+    .btn-submit:disabled { background: #94a3b8; cursor: not-allowed; }
+    .qty-box { display: flex; align-items: center; gap: 6px; }
+    .qty-box label { margin-bottom: 0; font-size: 0.85rem; }
+    .qty-box input { width: 75px; padding: 6px; text-align: center; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px; }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+    .empty-msg { text-align: center; color: var(--muted); padding: 40px 10px; }
+    .status-msg { margin-top: 12px; font-weight: 600; text-align: center; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>טופס בחירת פריטים מהמלאי</h1>
+  <div class="card">
+    <label for="siteSearch">חיפוש אתר (לפי מספר אתר או שם אתר):</label>
+    <div class="search-wrapper">
+      <input type="text" id="siteSearch" placeholder="הקלד מספר אתר או שם אתר..." autocomplete="off" />
+      <div id="autocompleteList" class="autocomplete-list"></div>
+    </div>
+    <div id="selectedSiteBadge" class="selected-site-badge"></div>
+  </div>
+  <div class="board">
+    <div class="column">
+      <div class="column-header">
+        <h2>פריטים זמינים באתר</h2>
+        <span id="availableCount" style="color: var(--muted); font-size: 0.9rem;">0 פריטים</span>
+      </div>
+      <input type="text" id="itemFilter" class="filter-input" placeholder="סינון מהיר (מק״ט, ברקוד, שם פריט)..." disabled />
+      <div id="availableList" class="dropzone">
+        <div class="empty-msg">בחר אתר למעלה כדי להציג את הפריטים שלו</div>
+      </div>
+    </div>
+    <div class="column">
+      <div class="column-header">
+        <h2>פריטים שנבחרו (גרור לכאן)</h2>
+        <span id="selectedCount" style="color: var(--primary); font-weight: 600; font-size: 0.9rem;">0 נבחרו</span>
+      </div>
+      <div id="selectedZone" class="dropzone">
+        <div class="empty-msg">גרור פריטים מהרשימה מימין לכאן (או לחץ על "+ הוסף")</div>
+      </div>
+    </div>
+  </div>
+  <div class="card" style="margin-top: 20px;">
+    <div class="form-grid">
+      <div>
+        <label for="requesterName">שם מלא של מבקש הבקשה:</label>
+        <input type="text" id="requesterName" placeholder="הזן שם מלא" />
+      </div>
+      <div>
+        <label for="notes">הערות לבקשה (אופציונלי):</label>
+        <input type="text" id="notes" placeholder="הערות נוספות..." />
+      </div>
+    </div>
+    <button id="submitBtn" class="btn btn-submit" disabled>צור בקשה</button>
+    <div id="statusMsg" class="status-msg"></div>
+  </div>
+</div>
+<script>
+  const SUPABASE_URL = "https://efrvvyixqjyvnwblxsxq.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_SD1Dz96fmRwa8yQc6Ql3MA_sFMI4kVe";
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  let currentSite = null;
+  let siteItems = [];
+  let selectedItems = new Map();
+  let searchTimeout = null;
+
+  const siteSearchInput = document.getElementById("siteSearch");
+  const autocompleteList = document.getElementById("autocompleteList");
+  const selectedSiteBadge = document.getElementById("selectedSiteBadge");
+  const availableList = document.getElementById("availableList");
+  const selectedZone = document.getElementById("selectedZone");
+  const itemFilterInput = document.getElementById("itemFilter");
+  const availableCount = document.getElementById("availableCount");
+  const selectedCount = document.getElementById("selectedCount");
+  const submitBtn = document.getElementById("submitBtn");
+  const statusMsg = document.getElementById("statusMsg");
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  siteSearchInput.addEventListener("input", () => {
+    const query = siteSearchInput.value.trim();
+    clearTimeout(searchTimeout);
+    if (query.length < 1) {
+      autocompleteList.style.display = "none";
+      return;
+    }
+    searchTimeout = setTimeout(async () => {
+      const { data, error } = await sb.rpc("search_sites", { search_term: query });
+      if (error) {
+        console.error(error);
+        return;
+      }
+      autocompleteList.innerHTML = "";
+      if (!data || data.length === 0) {
+        autocompleteList.innerHTML = '<div class="autocomplete-item">לא נמצאו אתרים</div>';
+      } else {
+        data.forEach(site => {
+          const div = document.createElement("div");
+          div.className = "autocomplete-item";
+          div.innerHTML = `<strong>${escapeHtml(site.site_name || "ללא שם")}</strong><span>מס׳ אתר: ${escapeHtml(site.site_id)}</span>`;
+          div.onclick = () => selectSite(site);
+          autocompleteList.appendChild(div);
+        });
+      }
+      autocompleteList.style.display = "block";
+    }, 250);
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".search-wrapper")) autocompleteList.style.display = "none";
+  });
+
+  async function selectSite(site) {
+    currentSite = site;
+    autocompleteList.style.display = "none";
+    siteSearchInput.value = `${site.site_id} - ${site.site_name || ""}`;
+    selectedSiteBadge.style.display = "block";
+    selectedSiteBadge.textContent = `אתר נבחר: ${site.site_name || ""} (מספר אתר: ${site.site_id})`;
+
+    selectedItems.clear();
+    renderSelectedItems();
+    availableList.innerHTML = '<div class="empty-msg">טוען פריטים...</div>';
+    itemFilterInput.disabled = true;
+    itemFilterInput.value = "";
+
+    const { data, error } = await sb
+      .from("inventory")
+      .select("*")
+      .eq("site_id", site.site_id)
+      .limit(2000);
+
+    if (error) {
+      availableList.innerHTML = `<div class="empty-msg" style="color:red;">שגיאה: ${escapeHtml(error.message)}</div>`;
+      return;
+    }
+
+    siteItems = (data || []).map((item, idx) => ({
+      ...item,
+      _uid: `${item.site_id}_${item.item_id}_${idx}`
+    }));
+
+    itemFilterInput.disabled = false;
+    renderAvailableItems();
+  }
+
+  itemFilterInput.addEventListener("input", renderAvailableItems);
+
+  function renderAvailableItems() {
+    const filter = itemFilterInput.value.trim().toLowerCase();
+    const filtered = siteItems.filter(item => {
+      if (selectedItems.has(item._uid)) return false;
+      if (!filter) return true;
+      return (
+        String(item.item_id || "").toLowerCase().includes(filter) ||
+        String(item.barcode || "").toLowerCase().includes(filter) ||
+        String(item.item_name || "").toLowerCase().includes(filter)
+      );
+    });
+
+    availableCount.textContent = `${filtered.length} פריטים`;
+    availableList.innerHTML = "";
+    if (filtered.length === 0) {
+      availableList.innerHTML = '<div class="empty-msg">אין פריטים להצגה</div>';
+      return;
+    }
+
+    filtered.forEach(item => {
+      const card = document.createElement("div");
+      card.className = "item-card";
+      card.draggable = true;
+      card.innerHTML = `
+        <div class="item-title">${escapeHtml(item.item_name || "ללא שם פריט")}</div>
+        <div class="item-meta">
+          <span><strong>מק״ט:</strong> ${escapeHtml(item.item_id || "-")}</span>
+          <span><strong>ברקוד:</strong> ${escapeHtml(item.barcode || "-")}</span>
+          <span><strong>סה״כ במלאי:</strong> ${item.total_amount ?? 0}</span>
+          <span><strong>מחיר:</strong> ${item.price ?? 0}</span>
+        </div>
+        <div class="item-actions">
+          <span style="font-size:0.8rem; color:#64748b;">גרור או לחץ</span>
+          <button type="button" class="btn btn-add">+ הוסף</button>
+        </div>
+      `;
+      card.addEventListener("dragstart", (e) => {
+        e.dataTransfer.setData("text/plain", item._uid);
+      });
+      card.querySelector(".btn-add").addEventListener("click", () => addItem(item._uid));
+      availableList.appendChild(card);
+    });
+  }
+
+  selectedZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    selectedZone.classList.add("drag-over");
+  });
+  selectedZone.addEventListener("dragleave", () => selectedZone.classList.remove("drag-over"));
+  selectedZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    selectedZone.classList.remove("drag-over");
+    const uid = e.dataTransfer.getData("text/plain");
+    if (uid) addItem(uid);
+  });
+
+  function addItem(uid) {
+    const item = siteItems.find(i => i._uid === uid);
+    if (!item || selectedItems.has(uid)) return;
+    selectedItems.set(uid, { ...item, requested_qty: 1 });
+    renderAvailableItems();
+    renderSelectedItems();
+  }
+
+  function removeItem(uid) {
+    selectedItems.delete(uid);
+    renderAvailableItems();
+    renderSelectedItems();
+  }
+
+  function renderSelectedItems() {
+    selectedCount.textContent = `${selectedItems.size} נבחרו`;
+    submitBtn.disabled = selectedItems.size === 0;
+    selectedZone.innerHTML = "";
+
+    if (selectedItems.size === 0) {
+      selectedZone.innerHTML = '<div class="empty-msg">גרור פריטים לכאן (או לחץ "+ הוסף")</div>';
+      return;
+    }
+
+    selectedItems.forEach((item, uid) => {
+      const card = document.createElement("div");
+      card.className = "item-card in-selected";
+      const maxQty = Number(item.total_amount) || 9999;
+      card.innerHTML = `
+        <div class="item-title">${escapeHtml(item.item_name || "ללא שם פריט")}</div>
+        <div class="item-meta">
+          <span><strong>מק״ט:</strong> ${escapeHtml(item.item_id || "-")}</span>
+          <span><strong>ברקוד:</strong> ${escapeHtml(item.barcode || "-")}</span>
+          <span><strong>זמין:</strong> ${item.total_amount ?? 0}</span>
+        </div>
+        <div class="item-actions">
+          <div class="qty-box">
+            <label>כמות:</label>
+            <input type="number" min="1" max="${maxQty}" value="${item.requested_qty}" />
+          </div>
+          <button type="button" class="btn btn-remove">הסר</button>
+        </div>
+      `;
+      card.querySelector("input").addEventListener("change", (e) => {
+        let val = parseInt(e.target.value, 10) || 1;
+        if (val < 1) val = 1;
+        if (val > maxQty) val = maxQty;
+        e.target.value = val;
+        item.requested_qty = val;
+      });
+      card.querySelector(".btn-remove").addEventListener("click", () => removeItem(uid));
+      selectedZone.appendChild(card);
+    });
+  }
+
+  submitBtn.addEventListener("click", async () => {
+    const requesterName = document.getElementById("requesterName").value.trim();
+    if (!requesterName) {
+      statusMsg.style.color = "var(--danger)";
+      statusMsg.textContent = "נא להזין שם מלא לפני יצירת הבקשה.";
+      return;
+    }
+    submitBtn.disabled = true;
+    statusMsg.style.color = "var(--text)";
+    statusMsg.textContent = "שולח בקשה...";
+
+    const payloadItems = Array.from(selectedItems.values()).map(({ _uid, ...rest }) => rest);
+    const { error } = await sb.from("submissions").insert([{
+      site_id: String(currentSite.site_id),
+      site_name: currentSite.site_name || "",
+      requester_name: requesterName,
+      notes: document.getElementById("notes").value.trim(),
+      selected_items: payloadItems
+    }]);
+
+    if (error) {
+      statusMsg.style.color = "var(--danger)";
+      statusMsg.textContent = `שגיאה בשמירה: ${error.message}`;
+      submitBtn.disabled = false;
+      return;
+    }
+
+    statusMsg.style.color = "var(--success)";
+    statusMsg.textContent = "הבקשה נוצרה ונשמרה בהצלחה!";
+    selectedItems.clear();
+    renderAvailableItems();
+    renderSelectedItems();
+  });
+</script>
+</body>
+</html>
