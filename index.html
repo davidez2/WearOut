@@ -21,7 +21,6 @@
     .container { max-width: 1200px; margin: 0 auto; }
     .hidden { display: none !important; }
 
-    /* סרגל עליון */
     .topbar {
       display: flex; justify-content: space-between; align-items: center;
       background: var(--card); border: 1px solid var(--border);
@@ -29,7 +28,6 @@
     }
     .user-info { font-weight: 600; color: var(--primary); }
 
-    /* כרטיסים וכפתורים */
     .card {
       background: var(--card); border: 1px solid var(--border);
       border-radius: 10px; padding: 24px; margin-bottom: 20px;
@@ -57,7 +55,6 @@
     .btn-add { background: #e2e8f0; color: var(--text); padding: 6px 12px; font-size: 0.9rem; }
     .btn-remove { background: #fee2e2; color: var(--danger); padding: 6px 12px; font-size: 0.9rem; }
 
-    /* דף פתיחה (תפריט ראשי) */
     .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 800px; margin: 40px auto; }
     @media (max-width: 650px) { .menu-grid { grid-template-columns: 1fr; } }
     .menu-card {
@@ -68,7 +65,6 @@
     .menu-card h2 { margin: 0 0 10px 0; color: var(--primary); }
     .menu-card p { margin: 0; color: var(--muted); }
 
-    /* טופס בלאי וגרירה */
     .search-wrapper { position: relative; }
     .autocomplete-list {
       position: absolute; top: 100%; right: 0; left: 0; background: #fff;
@@ -100,7 +96,6 @@
 <body>
 
 <div class="container">
-  <!-- סרגל עליון למשתמש מחובר -->
   <div id="topbar" class="topbar hidden">
     <div>שלום, <span id="userDisplay" class="user-info"></span></div>
     <div style="display:flex; gap:10px;">
@@ -109,7 +104,6 @@
     </div>
   </div>
 
-  <!-- מסך 1: התחברות והרשמה -->
   <div id="authView" class="card auth-box">
     <div class="tabs">
       <div id="tabLogin" class="tab active" onclick="switchAuthMode('login')">התחברות</div>
@@ -131,7 +125,6 @@
     <div id="authMsg" class="status-msg"></div>
   </div>
 
-  <!-- מסך 2: דף פתיחה (2 אפשרויות) -->
   <div id="homeView" class="hidden">
     <h1 style="text-align:center;">בחר פעולה לביצוע</h1>
     <div class="menu-grid">
@@ -146,7 +139,6 @@
     </div>
   </div>
 
-  <!-- מסך 3: טופס בקשת בלאי -->
   <div id="wearoutView" class="hidden">
     <h1>יצירת בקשת בלאי</h1>
     <div class="card">
@@ -189,12 +181,13 @@
     </div>
   </div>
 </div>
+
 <script>
   const SUPABASE_URL = "https://efrvvyixqjyvnwblxsxq.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_SD1Dz96fmRwa8yQc6Ql3MA_sFMI4kVe";
-
+  
   let authMode = "login";
-  let session = null; // { access_token, user }
+  let session = null;
   let currentSite = null;
   let siteItems = [];
   let selectedItems = new Map();
@@ -202,11 +195,12 @@
 
   function escapeHtml(str) {
     return String(str)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
-  // === ניהול מסכים ===
   function showView(viewId) {
     ["authView", "homeView", "wearoutView"].forEach(id => {
       document.getElementById(id).classList.add("hidden");
@@ -232,7 +226,6 @@
     document.getElementById("authMsg").textContent = "";
   }
 
-  // === התחברות והרשמה מול Supabase Auth ===
   async function handleAuth() {
     const email = document.getElementById("authEmail").value.trim();
     const password = document.getElementById("authPassword").value;
@@ -313,7 +306,6 @@
     };
   }
 
-  // בדיקת התחברות קיימת בטעינת הדף
   window.addEventListener("load", () => {
     const saved = localStorage.getItem("sb_session");
     if (saved) {
@@ -324,7 +316,6 @@
     }
   });
 
-  // === חיפוש אתר אדפטיבי ===
   const siteSearchInput = document.getElementById("siteSearch");
   const autocompleteList = document.getElementById("autocompleteList");
   const selectedSiteBadge = document.getElementById("selectedSiteBadge");
@@ -353,7 +344,7 @@
         data.forEach(site => {
           const div = document.createElement("div");
           div.className = "autocomplete-item";
-          div.innerHTML = `<strong>${escapeHtml(site.site_name || "ללא שם")}</strong><span>מס׳ אתר: ${escapeHtml(site.site_id)}</span>`;
+          div.innerHTML = "<strong>" + escapeHtml(site.site_name || "ללא שם") + "</strong><span>מס׳ אתר: " + escapeHtml(site.site_id) + "</span>";
           div.onclick = () => selectSite(site);
           autocompleteList.appendChild(div);
         });
@@ -369,9 +360,9 @@
   async function selectSite(site) {
     currentSite = site;
     autocompleteList.style.display = "none";
-    siteSearchInput.value = `${site.site_id} - ${site.site_name || ""}`;
+    siteSearchInput.value = site.site_id + " - " + (site.site_name || "");
     selectedSiteBadge.style.display = "block";
-    selectedSiteBadge.textContent = `אתר נבחר: ${site.site_name || ""} (מספר אתר: ${site.site_id})`;
+    selectedSiteBadge.textContent = "אתר נבחר: " + (site.site_name || "") + " (מספר אתר: " + site.site_id + ")";
 
     selectedItems.clear();
     renderSelectedItems();
@@ -379,13 +370,13 @@
     itemFilterInput.disabled = true;
     itemFilterInput.value = "";
 
-    const url = `${SUPABASE_URL}/rest/v1/inventory?site_id=eq.${encodeURIComponent(site.site_id)}&limit=2000`;
+    const url = SUPABASE_URL + "/rest/v1/inventory?site_id=eq." + encodeURIComponent(site.site_id) + "&limit=2000";
     const res = await fetch(url, { headers: authHeaders() });
     if (res.status === 401) { logout(); return; }
     const data = await res.json();
 
     siteItems = (Array.isArray(data) ? data : []).map((item, idx) => ({
-      ...item, _uid: `${item.site_id}_${item.item_id}_${idx}`
+      ...item, _uid: item.site_id + "_" + item.item_id + "_" + idx
     }));
 
     itemFilterInput.disabled = false;
@@ -406,7 +397,7 @@
       );
     });
 
-    document.getElementById("availableCount").textContent = `${filtered.length} פריטים`;
+    document.getElementById("availableCount").textContent = filtered.length + " פריטים";
     availableList.innerHTML = "";
     if (filtered.length === 0) {
       availableList.innerHTML = '<div class="empty-msg">אין פריטים להצגה</div>';
@@ -417,20 +408,40 @@
       const card = document.createElement("div");
       card.className = "item-card";
       card.draggable = true;
-      card.innerHTML = `
-        <div class="item-title">${escapeHtml(item.item_name || "ללא שם פריט")}</div>
-        <div class="item-meta">
-          <span><strong>מק״ט:</strong> ${escapeHtml(item.item_id || "-")}</span>
-          <span><strong>ברקוד:</strong> ${escapeHtml(item.barcode || "-")}</span>
-          <span><strong>במלאי:</strong> ${item.total_amount ?? 0}</span>
-        </div>
-        <div class="item-actions">
-          <span style="font-size:0.8rem; color:#64748b;">גרור או לחץ</span>
-          <button type="button" class="btn btn-add">+ הוסף</button>
-        </div>
-      `;
+
+      const titleDiv = document.createElement("div");
+      titleDiv.className = "item-title";
+      titleDiv.textContent = item.item_name || "ללא שם פריט";
+
+      const metaDiv = document.createElement("div");
+      metaDiv.className = "item-meta";
+      metaDiv.innerHTML =
+        "<span><strong>מק״ט:</strong> " + escapeHtml(item.item_id || "-") + "</span>" +
+        "<span><strong>ברקוד:</strong> " + escapeHtml(item.barcode || "-") + "</span>" +
+        "<span><strong>במלאי:</strong> " + (item.total_amount ?? 0) + "</span>";
+
+      const actionsDiv = document.createElement("div");
+      actionsDiv.className = "item-actions";
+
+      const hintSpan = document.createElement("span");
+      hintSpan.style.fontSize = "0.8rem";
+      hintSpan.style.color = "#64748b";
+      hintSpan.textContent = "גרור או לחץ";
+
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "btn btn-add";
+      addBtn.textContent = "+ הוסף";
+      addBtn.addEventListener("click", () => addItem(item._uid));
+
+      actionsDiv.appendChild(hintSpan);
+      actionsDiv.appendChild(addBtn);
+
+      card.appendChild(titleDiv);
+      card.appendChild(metaDiv);
+      card.appendChild(actionsDiv);
+
       card.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", item._uid));
-      card.querySelector(".btn-add").addEventListener("click", () => addItem(item._uid));
       availableList.appendChild(card);
     });
   }
@@ -459,11 +470,10 @@
   }
 
   function renderSelectedItems() {
-    document.getElementById("selectedCount").textContent = `${selectedItems.size} נבחרו`;
+    document.getElementById("selectedCount").textContent = selectedItems.size + " נבחרו";
     document.getElementById("submitBtn").disabled = selectedItems.size === 0;
     selectedZone.innerHTML = "";
 
-    if (selectedItems.size === 0) {
     if (selectedItems.size === 0) {
       selectedZone.innerHTML = '<div class="empty-msg">גרור פריטים לכאן (או לחץ "+ הוסף")</div>';
       return;
@@ -526,7 +536,6 @@
     });
   }
 
-  // === שליחת בקשה לטבלת SUBMISSIONS ===
   document.getElementById("submitBtn").addEventListener("click", async () => {
     const btn = document.getElementById("submitBtn");
     const statusMsg = document.getElementById("statusMsg");
