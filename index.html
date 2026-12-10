@@ -47,12 +47,16 @@
       border-radius: 8px; font-size: 1rem; margin-bottom: 14px;
     }
 
-    .btn { padding: 10px 16px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 1rem; }
-    .btn-primary { background: var(--primary); color: #fff; width: 100%; }
+    .btn { padding: 10px 16px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.95rem; }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; font-size: 1rem; }
     .btn-primary:hover { background: var(--primary-hover); }
     .btn-primary:disabled { background: #94a3b8; cursor: not-allowed; }
     .btn-success { background: var(--success); color: #fff; }
     .btn-success:hover { background: #15803d; }
+    .btn-success:disabled { background: #94a3b8; cursor: not-allowed; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-danger:disabled { background: #94a3b8; cursor: not-allowed; }
     .btn-outline { background: #f1f5f9; color: var(--text); border: 1px solid var(--border); }
     .btn-add { background: #e2e8f0; color: var(--text); padding: 6px 12px; font-size: 0.9rem; }
     .btn-add:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -93,7 +97,7 @@
     .qty-box { display: flex; align-items: center; gap: 6px; }
     .qty-box label { margin: 0; font-size: 0.85rem; }
     .qty-box input { width: 85px; padding: 6px; margin: 0; text-align: center; }
-    .empty-msg { text-align: center; color: var(--muted); padding: 40px 10px; }
+    .empty-msg { text-align: center; color: var(--muted); padding: 28px 10px; }
     .status-msg { margin-top: 12px; font-weight: 600; text-align: center; }
 
     .banner-msg {
@@ -103,6 +107,12 @@
     }
 
     .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .section-header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 2px solid #f1f5f9;
+    }
+    .section-header h2 { margin: 0; font-size: 1.2rem; color: var(--text); }
+    .section-subtitle { font-size: 0.85rem; color: var(--muted); margin-right: 8px; font-weight: normal; }
     .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
     table { width: 100%; border-collapse: collapse; background: #fff; font-size: 0.92rem; }
     th, td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: right; }
@@ -153,7 +163,7 @@
       </div>
       <div class="menu-card" onclick="openRequestsView()">
         <h2>הצגת בקשות וייצוא CSV</h2>
-        <p>צפייה בכל בקשות הבלאי שהוגשו וייצוא לקובץ CSV</p>
+        <p>צפייה בכל בקשות הבלאי לפי קטגוריות וייצוא לקבצי CSV</p>
       </div>
     </div>
   </div>
@@ -203,16 +213,26 @@
   <div id="requestsView" class="hidden">
     <h1>רשימת בקשות בלאי</h1>
     <div class="card">
-      <div class="toolbar">
+      <div class="toolbar" style="margin-bottom:0;">
         <div style="flex:1; min-width:240px;">
-          <input type="text" id="reqFilterInput" placeholder="חיפוש לפי מק״ט, טבוע, מחסן, תאריך או הערות..." style="margin:0;" oninput="renderRequestsTable()" />
+          <input type="text" id="reqFilterInput" placeholder="חיפוש בכל הרשימות לפי מק״ט, טבוע, מחסן, תאריך או הערות..." style="margin:0;" oninput="renderAllRequestTables()" />
         </div>
-        <div style="display:flex; gap:10px;">
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
           <button class="btn btn-outline" onclick="loadSubmissions()">רענן נתונים</button>
-          <button id="exportCsvBtn" class="btn btn-success" onclick="exportToCsv()" disabled>ייצא לקובץ CSV</button>
+          <button id="clearRequestsBtn" class="btn btn-danger" onclick="clearAllSubmissions()" disabled>נקה בקשות</button>
         </div>
       </div>
-      <div id="reqStatusMsg" style="margin-bottom:10px; color:var(--muted); font-size:0.9rem;"></div>
+      <div id="reqStatusMsg" style="margin-top:10px; color:var(--muted); font-size:0.9rem;"></div>
+    </div>
+
+    <!-- רשימה 1: בלאי מיזוג -->
+    <div class="card">
+      <div class="section-header">
+        <div>
+          <h2>בלאי מיזוג <span id="acCountBadge" class="section-subtitle">(0 פריטים)</span></h2>
+        </div>
+        <button id="exportAcBtn" class="btn btn-success" onclick="exportCategoryCsv('ac')" disabled>ייצא בלאי מיזוג (CSV)</button>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -229,7 +249,69 @@
               <th>הערות</th>
             </tr>
           </thead>
-          <tbody id="requestsTableBody">
+          <tbody id="tbodyAc">
+            <tr><td colspan="10" class="empty-msg">טוען נתונים...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- רשימה 2: בלאי מחשוב -->
+    <div class="card">
+      <div class="section-header">
+        <div>
+          <h2>בלאי מחשוב <span id="itCountBadge" class="section-subtitle">(0 פריטים)</span></h2>
+        </div>
+        <button id="exportItBtn" class="btn btn-success" onclick="exportCategoryCsv('it')" disabled>ייצא בלאי מחשוב (CSV)</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>מקט</th>
+              <th>טבוע</th>
+              <th>מחסן</th>
+              <th>כמות</th>
+              <th>תאריך</th>
+              <th>סוג</th>
+              <th>סטאטוס</th>
+              <th>מס תעודה</th>
+              <th>סוג פעולה</th>
+              <th>הערות</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyIt">
+            <tr><td colspan="10" class="empty-msg">טוען נתונים...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- רשימה 3: פריטים כלליים -->
+    <div class="card">
+      <div class="section-header">
+        <div>
+          <h2>פריטים כלליים <span id="genCountBadge" class="section-subtitle">(0 פריטים)</span></h2>
+        </div>
+        <button id="exportGenBtn" class="btn btn-success" onclick="exportCategoryCsv('general')" disabled>ייצא פריטים כלליים (CSV)</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>מקט</th>
+              <th>טבוע</th>
+              <th>מחסן</th>
+              <th>כמות</th>
+              <th>תאריך</th>
+              <th>סוג</th>
+              <th>סטאטוס</th>
+              <th>מס תעודה</th>
+              <th>סוג פעולה</th>
+              <th>הערות</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyGeneral">
             <tr><td colspan="10" class="empty-msg">טוען נתונים...</td></tr>
           </tbody>
         </table>
@@ -249,6 +331,7 @@
   let selectedItems = new Map();
   let searchTimeout = null;
   let flattenedRows = [];
+  let loadedSubmissionIds = [];
 
   function escapeHtml(str) {
     return String(str)
@@ -276,6 +359,13 @@
     const mm = String(d.getMonth() + 1).padStart(2, "0");
     const yyyy = d.getFullYear();
     return dd + "/" + mm + "/" + yyyy;
+  }
+
+  function getItemCategory(mkt) {
+    const code = String(mkt || "").trim();
+    if (code.startsWith("80303")) return "ac";
+    if (code.startsWith("80601") || code.startsWith("80603")) return "it";
+    return "general";
   }
 
   function showView(viewId) {
@@ -682,7 +772,6 @@
       };
     });
 
-    // 1. שמירת הבקשה בטבלת submissions
     const res = await fetch(SUPABASE_URL + "/rest/v1/submissions", {
       method: "POST",
       headers: { ...authHeaders(), "Prefer": "return=minimal" },
@@ -704,7 +793,6 @@
       return;
     }
 
-    // 2. עדכון עמודת temp_amount בטבלת inventory עבור כל פריט בבקשה
     let tempUpdateErrors = [];
     for (const item of itemsList) {
       const currentTemp = Number(item.temp_amount) || 0;
@@ -731,7 +819,6 @@
       }
     }
 
-    // 3. חזרה לדף הראשי והצגת הודעת אישור
     selectedItems.clear();
     const banner = document.getElementById("homeBanner");
     banner.classList.remove("hidden");
@@ -749,7 +836,7 @@
     showView("homeView");
   });
 
-  // === חלק הצגת בקשות וייצוא CSV ===
+  // === חלק הצגת בקשות (3 רשימות), ניקוי וייצוא CSV ===
   function openRequestsView() {
     document.getElementById("homeBanner").classList.add("hidden");
     showView("requestsView");
@@ -757,12 +844,16 @@
   }
 
   async function loadSubmissions() {
-    const tbody = document.getElementById("requestsTableBody");
     const msgEl = document.getElementById("reqStatusMsg");
-    const exportBtn = document.getElementById("exportCsvBtn");
+    const clearBtn = document.getElementById("clearRequestsBtn");
 
-    tbody.innerHTML = '<tr><td colspan="10" class="empty-msg">טוען בקשות מהשרת...</td></tr>';
-    exportBtn.disabled = true;
+    ["tbodyAc", "tbodyIt", "tbodyGeneral"].forEach(id => {
+      document.getElementById(id).innerHTML = '<tr><td colspan="10" class="empty-msg">טוען בקשות מהשרת...</td></tr>';
+    });
+    ["exportAcBtn", "exportItBtn", "exportGenBtn"].forEach(id => {
+      document.getElementById(id).disabled = true;
+    });
+    clearBtn.disabled = true;
     msgEl.textContent = "";
 
     const url = SUPABASE_URL + "/rest/v1/submissions?select=*&order=created_at.desc&limit=1000";
@@ -771,14 +862,21 @@
 
     if (!res.ok) {
       const errText = await res.text();
-      tbody.innerHTML = '<tr><td colspan="10" class="empty-msg" style="color:red;">שגיאה בטעינה: ' + escapeHtml(errText) + '</td></tr>';
+      ["tbodyAc", "tbodyIt", "tbodyGeneral"].forEach(id => {
+        document.getElementById(id).innerHTML = '<tr><td colspan="10" class="empty-msg" style="color:red;">שגיאה בטעינה: ' + escapeHtml(errText) + '</td></tr>';
+      });
       return;
     }
 
     const submissions = await res.json();
     flattenedRows = [];
+    loadedSubmissionIds = [];
 
     (Array.isArray(submissions) ? submissions : []).forEach(sub => {
+      if (sub.id !== undefined && sub.id !== null) {
+        loadedSubmissionIds.push(sub.id);
+      }
+
       let items = sub.selected_items;
       if (typeof items === "string") {
         try { items = JSON.parse(items); } catch (e) { items = []; }
@@ -791,9 +889,11 @@
         const hasBarcode = isValidBarcode(item.barcode);
         const cleanBarcode = hasBarcode ? String(item.barcode).trim() : "";
         const amount = hasBarcode ? 1 : (Number(item.requested_qty) || 1);
+        const mkt = item.item_id || "";
 
         flattenedRows.push({
-          mkt: item.item_id || "",
+          category: getItemCategory(mkt),
+          mkt: mkt,
           tavua: cleanBarcode,
           machsan: sub.site_id || item.site_id || "",
           kamut: amount,
@@ -807,42 +907,45 @@
       });
     });
 
+    clearBtn.disabled = !Array.isArray(submissions) || submissions.length === 0;
+
     if (Array.isArray(submissions) && submissions.length === 0) {
-      msgEl.style.color = "var(--danger)";
-      msgEl.textContent = "השרת החזיר 0 בקשות (בדוק שהרצת מדיניות SELECT RLS ב-Supabase על טבלת submissions).";
+      msgEl.style.color = "var(--muted)";
+      msgEl.textContent = "אין כרגע בקשות בלאי במערכת.";
     } else {
       msgEl.style.color = "var(--muted)";
+      msgEl.textContent = "סה״כ נטענו " + flattenedRows.length + " שורות פריטים מתוך " + submissions.length + " בקשות.";
     }
 
-    renderRequestsTable();
+    renderAllRequestTables();
   }
 
-  function getFilteredRows() {
+  function getCategoryRows(category) {
     const q = document.getElementById("reqFilterInput").value.trim().toLowerCase();
-    if (!q) return flattenedRows;
-    return flattenedRows.filter(r =>
-      String(r.mkt).toLowerCase().includes(q) ||
-      String(r.tavua).toLowerCase().includes(q) ||
-      String(r.machsan).toLowerCase().includes(q) ||
-      String(r.taarich).toLowerCase().includes(q) ||
-      String(r.hearot).toLowerCase().includes(q)
-    );
+    return flattenedRows.filter(r => {
+      if (r.category !== category) return false;
+      if (!q) return true;
+      return (
+        String(r.mkt).toLowerCase().includes(q) ||
+        String(r.tavua).toLowerCase().includes(q) ||
+        String(r.machsan).toLowerCase().includes(q) ||
+        String(r.taarich).toLowerCase().includes(q) ||
+        String(r.hearot).toLowerCase().includes(q)
+      );
+    });
   }
 
-  function renderRequestsTable() {
-    const tbody = document.getElementById("requestsTableBody");
-    const msgEl = document.getElementById("reqStatusMsg");
-    const exportBtn = document.getElementById("exportCsvBtn");
-    const rows = getFilteredRows();
+  function renderSingleTable(tbodyId, badgeId, btnId, rows) {
+    const tbody = document.getElementById(tbodyId);
+    const badge = document.getElementById(badgeId);
+    const btn = document.getElementById(btnId);
 
-    if (flattenedRows.length > 0) {
-      msgEl.textContent = "מציג " + rows.length + " שורות פריטים מתוך בקשות הבלאי";
-    }
-    exportBtn.disabled = rows.length === 0;
+    badge.textContent = "(" + rows.length + " פריטים)";
+    btn.disabled = rows.length === 0;
     tbody.innerHTML = "";
 
     if (rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="10" class="empty-msg">לא נמצאו בקשות בלאי להצגה</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="empty-msg">אין פריטים ברשימה זו</td></tr>';
       return;
     }
 
@@ -863,6 +966,12 @@
     });
   }
 
+  function renderAllRequestTables() {
+    renderSingleTable("tbodyAc", "acCountBadge", "exportAcBtn", getCategoryRows("ac"));
+    renderSingleTable("tbodyIt", "itCountBadge", "exportItBtn", getCategoryRows("it"));
+    renderSingleTable("tbodyGeneral", "genCountBadge", "exportGenBtn", getCategoryRows("general"));
+  }
+
   function csvEscape(val) {
     const str = String(val ?? "");
     if (str.includes('"') || str.includes(",") || str.includes("\n")) {
@@ -871,9 +980,15 @@
     return str;
   }
 
-  function exportToCsv() {
-    const rows = getFilteredRows();
+  function exportCategoryCsv(category) {
+    const rows = getCategoryRows(category);
     if (rows.length === 0) return;
+
+    const filePrefixMap = {
+      ac: "wearout_mizug",
+      it: "wearout_michshuv",
+      general: "wearout_general"
+    };
 
     const headers = [
       "מקט",
@@ -911,11 +1026,48 @@
     const a = document.createElement("a");
     const today = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = "wearout_requests_" + today + ".csv";
+    a.download = (filePrefixMap[category] || "wearout") + "_" + today + ".csv";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  }
+
+  async function clearAllSubmissions() {
+    if (!confirm("האם אתה בטוח שברצונך למחוק ולנקות את כל בקשות הבלאי מהרשימה? פעולה זו אינה הפיכה.")) {
+      return;
+    }
+
+    const clearBtn = document.getElementById("clearRequestsBtn");
+    const msgEl = document.getElementById("reqStatusMsg");
+    clearBtn.disabled = true;
+    msgEl.style.color = "var(--text)";
+    msgEl.textContent = "מנקה בקשות...";
+
+    // מחיקה לפי רשימת ה-IDs שנטענו (או לפי created_at לא ריק אם אין עמודת id)
+    let deleteUrl = SUPABASE_URL + "/rest/v1/submissions?created_at=not.is.null";
+    if (loadedSubmissionIds.length > 0) {
+      deleteUrl = SUPABASE_URL + "/rest/v1/submissions?id=in.(" + loadedSubmissionIds.join(",") + ")";
+    }
+
+    const res = await fetch(deleteUrl, {
+      method: "DELETE",
+      headers: { ...authHeaders(), "Prefer": "return=minimal" }
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      msgEl.style.color = "var(--danger)";
+      msgEl.textContent = "שגיאה בניקוי הבקשות (ודא שקיימת הרשאת DELETE ב-Supabase): " + errText;
+      clearBtn.disabled = false;
+      return;
+    }
+
+    flattenedRows = [];
+    loadedSubmissionIds = [];
+    renderAllRequestTables();
+    msgEl.style.color = "var(--success)";
+    msgEl.textContent = "כל בקשות הבלאי נוקו בהצלחה.";
   }
 </script>
 </body>
