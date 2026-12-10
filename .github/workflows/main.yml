@@ -18,7 +18,8 @@ jobs:
       - name: Download Supabase JS locally
         run: |
           npm install @supabase/supabase-js@2
-          cp node_modules/@supabase/supabase-js/dist/umd/supabase.min.js ./supabase.min.js
+          find node_modules/@supabase/supabase-js/dist -name "supabase*.js" | head -n 1 | xargs -I {} cp {} ./supabase.min.js
+          rm -rf node_modules package.json package-lock.json
 
 
       - name: Deploy to gh-pages
