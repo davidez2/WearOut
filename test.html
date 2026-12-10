@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>בדיקת חיבור ל-Supabase</title>
+  <title>בדיקת חיבור מקומית ל-Supabase</title>
+  <script src="./supabase.min.js"></script>
   <style>
     body { font-family: system-ui, sans-serif; padding: 24px; background: #f8fafc; max-width: 700px; margin: 0 auto; }
     .box { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
@@ -15,22 +16,22 @@
 </head>
 <body>
 
-  <h2>בדיקת תקשורת וחיבור ל-Supabase</h2>
+  <h2>בדיקת חיבור ל-Supabase (גרסה מקומית)</h2>
 
   <div class="box">
-    <div>1. טעינת ספריית Supabase: <span id="step1">בודק...</span></div>
+    <div>1. טעינת קובץ supabase.min.js מקומי: <span id="step1">בודק...</span></div>
     <div>2. גישה לטבלת inventory: <span id="step2">ממתין...</span></div>
     <div>3. בדיקת פונקציית search_sites: <span id="step3">ממתין...</span></div>
   </div>
 
   <div class="box">
     <button onclick="runTest()">הרץ בדיקה מחדש</button>
-    <h4>פרטים טכניים / תוצאות:</h4>
-    <pre id="log">מתחיל בדיקה...</pre>
+    <h4>פלט טכני:</h4>
+    <pre id="log">מאתחל בדיקה...</pre>
   </div>
 
   <script>
-    // === הכנס כאן את הפרטים שלך מ-Supabase ===
+    // === הכנס כאן את הפרטים שלך מתוך Supabase > Project Settings > API ===
     const SUPABASE_URL = "https://efrvvyixqjyvnwblxsxq.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_SD1Dz96fmRwa8yQc6Ql3MA_sFMI4kVe";
 
@@ -39,50 +40,28 @@
       logEl.textContent += "\n" + msg;
     }
 
-    function loadScript(url) {
-      return new Promise((resolve, reject) => {
-        const s = document.createElement("script");
-        s.src = url;
-        s.onload = () => resolve(url);
-        s.onerror = () => reject(url);
-        document.head.appendChild(s);
-      });
-    }
-
-    async function ensureSupabaseLoaded() {
-      if (window.supabase) return "כבר טעון";
-      const cdns = [
-        "https://jsdelivr.net",
-        "https://unpkg.com"
-      ];
-      for (const url of cdns) {
-        try {
-          addLog("מנסה לטעון ספרייה מ: " + url);
-          await loadScript(url);
-          if (window.supabase) return url;
-        } catch (e) {
-          addLog("נכשל בטעינה מ: " + url);
-        }
-      }
-      throw new Error("כל שרתי ה-CDN נחסמו או לא זמינים ברשת");
-    }
-
     async function runTest() {
-      logEl.textContent = "מתחיל בדיקה...";
+      logEl.textContent = "מתחיל בדיקה מקומית...";
       const s1 = document.getElementById("step1");
       const s2 = document.getElementById("step2");
       const s3 = document.getElementById("step3");
 
-      // שלב 1: טעינת ספרייה
-      try {
-        const source = await ensureSupabaseLoaded();
-        s1.className = "ok";
-        s1.textContent = "הצליח ✓";
-        addLog("ספרייה נטענה בהצלחה: " + source);
-      } catch (err) {
+      // שלב 1: בדיקת טעינת הקובץ המקומי
+      if (typeof window.supabase === "undefined") {
         s1.className = "err";
-        s1.textContent = "נכשל ✗ (" + err.message + ")";
-        addLog("שגיאה קריטית: " + err.message);
+        s1.textContent = "נכשל ✗";
+        addLog("שגיאה: הקובץ supabase.min.js לא נטען. ודא שהוא קיים ב-Branch gh-pages.");
+        return;
+      }
+      s1.className = "ok";
+      s1.textContent = "הצליח ✓";
+      addLog("קובץ supabase.min.js נטען בהצלחה מתוך האתר.");
+
+      // בדיקה שהמשתמש החליף את ערכי ברירת המחדל
+      if (SUPABASE_URL.includes("YOUR_SUPABASE_URL")) {
+        s2.className = "err";
+        s2.textContent = "חסרים פרטי התחברות";
+        addLog("שגיאה: שכחת להדביק את SUPABASE_URL ו-SUPABASE_ANON_KEY בקוד.");
         return;
       }
 
@@ -94,11 +73,11 @@
         const { data, error } = await sb.from("inventory").select("site_id, site_name").limit(1);
         if (error) throw error;
         s2.className = "ok";
-        s2.textContent = "הצליח ✓ (נמצאו " + data.length + " שורות)";
+        s2.textContent = "הצליח ✓ (" + data.length + " שורות)";
         addLog("תשובה מ-inventory: " + JSON.stringify(data));
       } catch (err) {
         s2.className = "err";
-        s2.textContent = "נכשל ✗ (" + (err.message || "שגיאה") + ")";
+        s2.textContent = "נכשל ✗";
         addLog("שגיאת טבלה: " + JSON.stringify(err));
       }
 
@@ -108,11 +87,11 @@
         const { data, error } = await sb.rpc("search_sites", { search_term: "1" });
         if (error) throw error;
         s3.className = "ok";
-        s3.textContent = "הצליח ✓ (הוחזרו " + data.length + " אתרים)";
-        addLog("תוצאות search_sites: " + JSON.stringify(data.slice(0, 3)));
+        s3.textContent = "הצליח ✓ (נמצאו " + data.length + " אתרים)";
+        addLog("דוגמה לתוצאות: " + JSON.stringify(data.slice(0, 3)));
       } catch (err) {
         s3.className = "err";
-        s3.textContent = "נכשל ✗ (" + (err.message || "שגיאה") + ")";
+        s3.textContent = "נכשל ✗";
         addLog("שגיאת פונקציה: " + JSON.stringify(err));
       }
     }
