@@ -51,6 +51,8 @@
     .btn-primary { background: var(--primary); color: #fff; width: 100%; }
     .btn-primary:hover { background: var(--primary-hover); }
     .btn-primary:disabled { background: #94a3b8; cursor: not-allowed; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover { background: #15803d; }
     .btn-outline { background: #f1f5f9; color: var(--text); border: 1px solid var(--border); }
     .btn-add { background: #e2e8f0; color: var(--text); padding: 6px 12px; font-size: 0.9rem; }
     .btn-remove { background: #fee2e2; color: var(--danger); padding: 6px 12px; font-size: 0.9rem; }
@@ -91,11 +93,21 @@
     .qty-box input { width: 75px; padding: 6px; margin: 0; text-align: center; }
     .empty-msg { text-align: center; color: var(--muted); padding: 40px 10px; }
     .status-msg { margin-top: 12px; font-weight: 600; text-align: center; }
+
+    /* טבלת צפייה בבקשות */
+    .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; font-size: 0.92rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: right; }
+    th { background: #f1f5f9; font-weight: 700; color: var(--text); white-space: nowrap; }
+    tr:hover { background: #f8fafc; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.8rem; background: #e0e7ff; color: #1e40af; font-weight: 600; }
   </style>
 </head>
 <body>
 
 <div class="container">
+  <!-- סרגל עליון למשתמש מחובר -->
   <div id="topbar" class="topbar hidden">
     <div>שלום, <span id="userDisplay" class="user-info"></span></div>
     <div style="display:flex; gap:10px;">
@@ -104,6 +116,7 @@
     </div>
   </div>
 
+  <!-- מסך 1: התחברות והרשמה -->
   <div id="authView" class="card auth-box">
     <div class="tabs">
       <div id="tabLogin" class="tab active" onclick="switchAuthMode('login')">התחברות</div>
@@ -125,6 +138,7 @@
     <div id="authMsg" class="status-msg"></div>
   </div>
 
+  <!-- מסך 2: דף פתיחה (2 אפשרויות) -->
   <div id="homeView" class="hidden">
     <h1 style="text-align:center;">בחר פעולה לביצוע</h1>
     <div class="menu-grid">
@@ -132,13 +146,14 @@
         <h2>יצירת בקשת בלאי</h2>
         <p>איתור אתר, בחירת פריטים מהמלאי והגשת בקשת בלאי</p>
       </div>
-      <div class="menu-card" onclick="alert('אפשרות זו תוגדר בהמשך')">
-        <h2>אפשרות נוספת (בקרוב)</h2>
-        <p>מקום שמור לפעולה השנייה בדף הפתיחה</p>
+      <div class="menu-card" onclick="openRequestsView()">
+        <h2>הצגת בקשות וייצוא CSV</h2>
+        <p>צפייה בכל בקשות הבלאי שהוגשו וייצוא לקובץ CSV</p>
       </div>
     </div>
   </div>
 
+  <!-- מסך 3: טופס בקשת בלאי -->
   <div id="wearoutView" class="hidden">
     <h1>יצירת בקשת בלאי</h1>
     <div class="card">
@@ -180,6 +195,43 @@
       <div id="statusMsg" class="status-msg"></div>
     </div>
   </div>
+
+  <!-- מסך 4: הצגת בקשות וייצוא CSV -->
+  <div id="requestsView" class="hidden">
+    <h1>רשימת בקשות בלאי</h1>
+    <div class="card">
+      <div class="toolbar">
+        <div style="flex:1; min-width:240px;">
+          <input type="text" id="reqFilterInput" placeholder="חיפוש לפי מספר אתר, שם אתר, מק״ט, ברקוד או מגיש..." style="margin:0;" oninput="renderRequestsTable()" />
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button class="btn btn-outline" onclick="loadSubmissions()">רענן נתונים</button>
+          <button id="exportCsvBtn" class="btn btn-success" onclick="exportToCsv()" disabled>ייצא לקובץ CSV</button>
+        </div>
+      </div>
+      <div id="reqStatusMsg" style="margin-bottom:10px; color:var(--muted); font-size:0.9rem;"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>תאריך</th>
+              <th>מגיש</th>
+              <th>site_id</th>
+              <th>site_name</th>
+              <th>item_id</th>
+              <th>item_name</th>
+              <th>barcode</th>
+              <th>amount</th>
+              <th>הערות</th>
+            </tr>
+          </thead>
+          <tbody id="requestsTableBody">
+            <tr><td colspan="9" class="empty-msg">טוען נתונים...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -192,17 +244,16 @@
   let siteItems = [];
   let selectedItems = new Map();
   let searchTimeout = null;
+  let flattenedRows = [];
 
   function escapeHtml(str) {
     return String(str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
   function showView(viewId) {
-    ["authView", "homeView", "wearoutView"].forEach(id => {
+    ["authView", "homeView", "wearoutView", "requestsView"].forEach(id => {
       document.getElementById(id).classList.add("hidden");
     });
     document.getElementById(viewId).classList.remove("hidden");
@@ -316,6 +367,7 @@
     }
   });
 
+  // === חלק יצירת בקשת בלאי ===
   const siteSearchInput = document.getElementById("siteSearch");
   const autocompleteList = document.getElementById("autocompleteList");
   const selectedSiteBadge = document.getElementById("selectedSiteBadge");
@@ -458,7 +510,8 @@
   function addItem(uid) {
     const item = siteItems.find(i => i._uid === uid);
     if (!item || selectedItems.has(uid)) return;
-    selectedItems.set(uid, { ...item, requested_qty: 1 });
+    const hasBarcode = item.barcode !== null && item.barcode !== undefined && String(item.barcode).trim() !== "";
+    selectedItems.set(uid, { ...item, requested_qty: hasBarcode ? 1 : 1 });
     renderAvailableItems();
     renderSelectedItems();
   }
@@ -482,7 +535,8 @@
     selectedItems.forEach((item, uid) => {
       const card = document.createElement("div");
       card.className = "item-card in-selected";
-      const maxQty = Number(item.total_amount) || 9999;
+      const hasBarcode = item.barcode !== null && item.barcode !== undefined && String(item.barcode).trim() !== "";
+      const maxQty = hasBarcode ? 1 : (Number(item.total_amount) || 9999);
 
       const titleDiv = document.createElement("div");
       titleDiv.className = "item-title";
@@ -502,20 +556,25 @@
       qtyBox.className = "qty-box";
 
       const qtyLabel = document.createElement("label");
-      qtyLabel.textContent = "כמות:";
+      qtyLabel.textContent = hasBarcode ? "כמות (פריט סריאלי):" : "כמות:";
 
       const qtyInput = document.createElement("input");
       qtyInput.type = "number";
       qtyInput.min = "1";
       qtyInput.max = String(maxQty);
-      qtyInput.value = String(item.requested_qty);
-      qtyInput.addEventListener("change", (e) => {
-        let val = parseInt(e.target.value, 10) || 1;
-        if (val < 1) val = 1;
-        if (val > maxQty) val = maxQty;
-        e.target.value = String(val);
-        item.requested_qty = val;
-      });
+      qtyInput.value = hasBarcode ? "1" : String(item.requested_qty);
+      if (hasBarcode) {
+        qtyInput.disabled = true;
+        item.requested_qty = 1;
+      } else {
+        qtyInput.addEventListener("change", (e) => {
+          let val = parseInt(e.target.value, 10) || 1;
+          if (val < 1) val = 1;
+          if (val > maxQty) val = maxQty;
+          e.target.value = String(val);
+          item.requested_qty = val;
+        });
+      }
 
       qtyBox.appendChild(qtyLabel);
       qtyBox.appendChild(qtyInput);
@@ -544,7 +603,13 @@
     statusMsg.textContent = "שולח בקשה...";
 
     const submitterName = session.user?.user_metadata?.full_name || session.user?.email || "";
-    const payloadItems = Array.from(selectedItems.values()).map(({ _uid, ...rest }) => rest);
+    const payloadItems = Array.from(selectedItems.values()).map(({ _uid, ...rest }) => {
+      const hasBarcode = rest.barcode !== null && rest.barcode !== undefined && String(rest.barcode).trim() !== "";
+      return {
+        ...rest,
+        requested_qty: hasBarcode ? 1 : (Number(rest.requested_qty) || 1)
+      };
+    });
 
     const res = await fetch(SUPABASE_URL + "/rest/v1/submissions", {
       method: "POST",
@@ -573,6 +638,147 @@
     renderAvailableItems();
     renderSelectedItems();
   });
+
+  // === חלק הצגת בקשות וייצוא CSV ===
+  function openRequestsView() {
+    showView("requestsView");
+    loadSubmissions();
+  }
+
+  async function loadSubmissions() {
+    const tbody = document.getElementById("requestsTableBody");
+    const msgEl = document.getElementById("reqStatusMsg");
+    const exportBtn = document.getElementById("exportCsvBtn");
+
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-msg">טוען בקשות מהשרת...</td></tr>';
+    exportBtn.disabled = true;
+    msgEl.textContent = "";
+
+    const url = SUPABASE_URL + "/rest/v1/submissions?select=*&order=created_at.desc&limit=1000";
+    const res = await fetch(url, { headers: authHeaders() });
+    if (res.status === 401) { logout(); return; }
+
+    if (!res.ok) {
+      const errText = await res.text();
+      tbody.innerHTML = '<tr><td colspan="9" class="empty-msg" style="color:red;">שגיאה בטעינה: ' + escapeHtml(errText) + '</td></tr>';
+      return;
+    }
+
+    const submissions = await res.json();
+    flattenedRows = [];
+
+    (Array.isArray(submissions) ? submissions : []).forEach(sub => {
+      const items = Array.isArray(sub.selected_items) ? sub.selected_items : [];
+      const dateStr = sub.created_at ? new Date(sub.created_at).toLocaleString("he-IL") : "";
+
+      items.forEach(item => {
+        const rawBarcode = item.barcode !== null && item.barcode !== undefined ? String(item.barcode).trim() : "";
+        const hasBarcode = rawBarcode !== "";
+        const amount = hasBarcode ? 1 : (Number(item.requested_qty) || 1);
+
+        flattenedRows.push({
+          created_at: dateStr,
+          submitter: sub.submitter || "",
+          site_id: sub.site_id || item.site_id || "",
+          site_name: sub.site_name || item.site_name || "",
+          item_id: item.item_id || "",
+          item_name: item.item_name || "",
+          barcode: rawBarcode,
+          amount: amount,
+          notes: sub.notes || ""
+        });
+      });
+    });
+
+    renderRequestsTable();
+  }
+
+  function getFilteredRows() {
+    const q = document.getElementById("reqFilterInput").value.trim().toLowerCase();
+    if (!q) return flattenedRows;
+    return flattenedRows.filter(r =>
+      String(r.site_id).toLowerCase().includes(q) ||
+      String(r.site_name).toLowerCase().includes(q) ||
+      String(r.item_id).toLowerCase().includes(q) ||
+      String(r.item_name).toLowerCase().includes(q) ||
+      String(r.barcode).toLowerCase().includes(q) ||
+      String(r.submitter).toLowerCase().includes(q)
+    );
+  }
+
+  function renderRequestsTable() {
+    const tbody = document.getElementById("requestsTableBody");
+    const msgEl = document.getElementById("reqStatusMsg");
+    const exportBtn = document.getElementById("exportCsvBtn");
+    const rows = getFilteredRows();
+
+    msgEl.textContent = "מציג " + rows.length + " שורות פריטים מתוך בקשות הבלאי";
+    exportBtn.disabled = rows.length === 0;
+    tbody.innerHTML = "";
+
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="9" class="empty-msg">לא נמצאו בקשות בלאי להצגה</td></tr>';
+      return;
+    }
+
+    rows.forEach(r => {
+      const tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + escapeHtml(r.created_at) + "</td>" +
+        "<td>" + escapeHtml(r.submitter) + "</td>" +
+        "<td>" + escapeHtml(r.site_id) + "</td>" +
+        "<td>" + escapeHtml(r.site_name) + "</td>" +
+        "<td>" + escapeHtml(r.item_id) + "</td>" +
+        "<td>" + escapeHtml(r.item_name) + "</td>" +
+        "<td>" + (r.barcode ? '<span class="badge">' + escapeHtml(r.barcode) + '</span>' : "-") + "</td>" +
+        "<td><strong>" + r.amount + "</strong></td>" +
+        "<td>" + escapeHtml(r.notes) + "</td>";
+      tbody.appendChild(tr);
+    });
+  }
+
+  function csvEscape(val) {
+    const str = String(val ?? "");
+    if (str.includes('"') || str.includes(",") || str.includes("\n")) {
+      return '"' + str.replace(/"/g, '""') + '"';
+    }
+    return str;
+  }
+
+  function exportToCsv() {
+    const rows = getFilteredRows();
+    if (rows.length === 0) return;
+
+    const headers = ["site id", "site name", "item_id", "item_name", "barcode", "amount"];
+    const lines = [headers.join(",")];
+
+    rows.forEach(r => {
+      const hasBarcode = r.barcode !== "";
+      const amount = hasBarcode ? 1 : r.amount;
+      lines.push([
+        csvEscape(r.site_id),
+        csvEscape(r.site_name),
+        csvEscape(r.item_id),
+        csvEscape(r.item_name),
+        csvEscape(hasBarcode ? r.barcode : ""),
+        csvEscape(amount)
+      ].join(","));
+    });
+
+    // הוספת BOM כדי שעברית תיפתח תקין באקסל
+    const csvContent = "\uFEFF" + lines.join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    const today = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = "wearout_requests_" + today + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
 </script>
 </body>
 </html>
