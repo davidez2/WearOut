@@ -42,7 +42,7 @@
     .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
 
     label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.95rem; }
-    input[type="text"], input[type="email"], input[type="password"], input[type="number"] {
+    input[type="text"], input[type="email"], input[type="password"], input[type="number"], select {
       width: 100%; padding: 10px 12px; border: 1px solid var(--border);
       border-radius: 8px; font-size: 1rem; margin-bottom: 14px;
     }
@@ -118,6 +118,11 @@
     th, td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: right; }
     th { background: #f1f5f9; font-weight: 700; color: var(--text); white-space: nowrap; }
     tr:hover { background: #f8fafc; }
+    select { background: #fff; }
+    td select { margin: 0; padding: 6px 8px; width: auto; font-size: 0.9rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 16px; color: #1e40af; font-weight: 600; font-size: 0.9rem; }
+    .chip button { border: none; background: none; color: var(--danger); cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0; }
     .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.8rem; background: #e0e7ff; color: #1e40af; font-weight: 600; }
   </style>
 </head>
@@ -163,7 +168,11 @@
       </div>
       <div class="menu-card" onclick="openRequestsView()">
         <h2>הצגת בקשות וייצוא CSV</h2>
-        <p>צפייה בכל בקשות הבלאי לפי קטגוריות וייצוא לקבצי CSV</p>
+        <p>צפייה בבקשות הבלאי לפי קטגוריות וייצוא לקבצי CSV</p>
+      </div>
+      <div id="usersMenuCard" class="menu-card hidden" onclick="openUsersView()">
+        <h2>ניהול משתמשים</h2>
+        <p>הגדרת תפקידים ושיוך אתרים למשתמשים</p>
       </div>
     </div>
   </div>
@@ -318,6 +327,36 @@
       </div>
     </div>
   </div>
+
+  <div id="usersView" class="hidden">
+    <h1>ניהול משתמשים</h1>
+    <div class="card">
+      <input type="text" id="userFilterInput" placeholder="חיפוש לפי שם או אימייל..." oninput="renderUsersTable()" />
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>שם</th><th>אימייל</th><th>תפקיד</th><th>אתרים</th><th></th></tr>
+          </thead>
+          <tbody id="tbodyUsers"></tbody>
+        </table>
+      </div>
+      <div id="usersMsg" class="status-msg"></div>
+    </div>
+
+    <div id="userSitesCard" class="card hidden">
+      <div class="section-header">
+        <h2>אתרים של <span id="editUserName"></span></h2>
+        <button class="btn btn-outline" onclick="closeUserSites()">סגור</button>
+      </div>
+      <label for="adminSiteSearch">הוספת אתר מהרשימה הכללית (מספר או שם):</label>
+      <div class="search-wrapper">
+        <input type="text" id="adminSiteSearch" placeholder="הקלד מספר אתר או שם אתר..." autocomplete="off" style="margin-bottom:0;" />
+        <div id="adminAutocompleteList" class="autocomplete-list"></div>
+      </div>
+      <div id="userSitesChips" class="chips"></div>
+      <div id="userSitesMsg" class="status-msg"></div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -332,6 +371,11 @@
   let searchTimeout = null;
   let flattenedRows = [];
   let loadedSubmissionIds = [];
+  let userRole = null;
+  let mySites = [];
+  let allUsers = [];
+  let editUserId = null;
+  let adminSearchTimeout = null;
 
   function escapeHtml(str) {
     return String(str)
@@ -369,7 +413,7 @@
   }
 
   function showView(viewId) {
-    ["authView", "homeView", "wearoutView", "requestsView"].forEach(id => {
+    ["authView", "homeView", "wearoutView", "requestsView", "usersView"].forEach(id => {
       document.getElementById(id).classList.add("hidden");
     });
     document.getElementById(viewId).classList.remove("hidden");
@@ -398,7 +442,9 @@
     document.getElementById("notes").value = "";
     document.getElementById("statusMsg").textContent = "";
     renderSelectedItems();
+    autocompleteList.style.display = "none";
     showView("wearoutView");
+    if (!isAdmin()) loadMySites();
   }
 
   function switchAuthMode(mode) {
@@ -461,7 +507,7 @@
 
       session = { access_token: data.access_token, user: data.user };
       localStorage.setItem("sb_session", JSON.stringify(session));
-      initLoggedInUser();
+      await initLoggedInUser();
     } catch (err) {
       msgEl.style.color = "var(--danger)";
       msgEl.textContent = err.message;
@@ -470,15 +516,42 @@
     }
   }
 
-  function initLoggedInUser() {
+  function isAdmin() { return userRole === "admin"; }
+
+  async function initLoggedInUser() {
+    const msgEl = document.getElementById("authMsg");
+    try {
+      const res = await fetch(SUPABASE_URL + "/rest/v1/app_users?select=role&user_id=eq." + encodeURIComponent(session.user.id), { headers: authHeaders() });
+      if (res.status === 401) { logout(); return; }
+      const rows = res.ok ? await res.json() : [];
+      if (!rows.length) throw new Error("no role");
+      userRole = rows[0].role;
+    } catch (e) {
+      logout();
+      msgEl.style.color = "var(--danger)";
+      msgEl.textContent = "לא ניתן לטעון את הרשאות המשתמש. פנה למנהל המערכת.";
+      return;
+    }
+
     const name = session.user?.user_metadata?.full_name || session.user?.email || "משתמש";
-    document.getElementById("userDisplay").textContent = name;
+    document.getElementById("userDisplay").textContent = name + (isAdmin() ? " (מנהל)" : "");
+    document.getElementById("usersMenuCard").classList.toggle("hidden", !isAdmin());
+    document.getElementById("clearRequestsBtn").classList.toggle("hidden", !isAdmin());
+    msgEl.textContent = "";
     showView("homeView");
   }
 
   function logout() {
     session = null;
+    userRole = null;
+    mySites = [];
+    allUsers = [];
+    flattenedRows = [];
+    loadedSubmissionIds = [];
     localStorage.removeItem("sb_session");
+    document.getElementById("homeBanner").classList.add("hidden");
+    document.getElementById("authPassword").value = "";
+    document.getElementById("authMsg").textContent = "";
     showView("authView");
   }
 
@@ -508,38 +581,82 @@
   const selectedZone = document.getElementById("selectedZone");
   const itemFilterInput = document.getElementById("itemFilter");
 
+  function renderSiteOptions(listEl, sites, onPick, emptyText) {
+    listEl.innerHTML = "";
+    if (sites.length === 0) {
+      const div = document.createElement("div");
+      div.className = "autocomplete-item";
+      div.textContent = emptyText;
+      listEl.appendChild(div);
+    } else {
+      sites.forEach(site => {
+        const div = document.createElement("div");
+        div.className = "autocomplete-item";
+        div.innerHTML = "<strong>" + escapeHtml(site.site_name || "ללא שם") + "</strong><span>מס׳ אתר: " + escapeHtml(site.site_id) + "</span>";
+        div.onclick = () => onPick(site);
+        listEl.appendChild(div);
+      });
+    }
+    listEl.style.display = "block";
+  }
+
+  // חיפוש בכל האתרים (מנהל בלבד)
+  async function searchAllSites(query) {
+    const res = await fetch(SUPABASE_URL + "/rest/v1/rpc/admin_search_sites", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ search_term: query })
+    });
+    if (res.status === 401) { logout(); return null; }
+    const data = res.ok ? await res.json() : [];
+    return Array.isArray(data) ? data : [];
+  }
+
+  // משתמש רגיל: רק האתרים ששויכו אליו
+  async function loadMySites() {
+    const url = SUPABASE_URL + "/rest/v1/user_sites?select=site_id,site_name&order=site_id&user_id=eq." + encodeURIComponent(session.user.id);
+    const res = await fetch(url, { headers: authHeaders() });
+    if (res.status === 401) { logout(); return; }
+    mySites = res.ok ? await res.json() : [];
+    const statusMsg = document.getElementById("statusMsg");
+    if (!res.ok || mySites.length === 0) {
+      statusMsg.style.color = "var(--danger)";
+      statusMsg.textContent = res.ok ? "לא שויכו אליך אתרים. פנה למנהל המערכת." : "שגיאה בטעינת רשימת האתרים.";
+    }
+  }
+
+  function showMySites() {
+    const q = currentSite ? "" : siteSearchInput.value.trim().toLowerCase();
+    const matches = mySites.filter(s =>
+      String(s.site_id).toLowerCase().includes(q) || String(s.site_name).toLowerCase().includes(q));
+    renderSiteOptions(autocompleteList, matches, selectSite, "לא נמצאו אתרים");
+  }
+
+  siteSearchInput.addEventListener("focus", () => { if (!isAdmin()) showMySites(); });
+
   siteSearchInput.addEventListener("input", () => {
     const query = siteSearchInput.value.trim();
     clearTimeout(searchTimeout);
+    if (!isAdmin()) {
+      const q = query.toLowerCase();
+      renderSiteOptions(autocompleteList, mySites.filter(s =>
+        String(s.site_id).toLowerCase().includes(q) || String(s.site_name).toLowerCase().includes(q)),
+        selectSite, "לא נמצאו אתרים");
+      return;
+    }
     if (!query) { autocompleteList.style.display = "none"; return; }
 
     searchTimeout = setTimeout(async () => {
-      const res = await fetch(SUPABASE_URL + "/rest/v1/rpc/search_sites", {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ search_term: query })
-      });
-      if (res.status === 401) { logout(); return; }
-      const data = await res.json();
-
-      autocompleteList.innerHTML = "";
-      if (!Array.isArray(data) || data.length === 0) {
-        autocompleteList.innerHTML = '<div class="autocomplete-item">לא נמצאו אתרים</div>';
-      } else {
-        data.forEach(site => {
-          const div = document.createElement("div");
-          div.className = "autocomplete-item";
-          div.innerHTML = "<strong>" + escapeHtml(site.site_name || "ללא שם") + "</strong><span>מס׳ אתר: " + escapeHtml(site.site_id) + "</span>";
-          div.onclick = () => selectSite(site);
-          autocompleteList.appendChild(div);
-        });
-      }
-      autocompleteList.style.display = "block";
+      const data = await searchAllSites(query);
+      if (data) renderSiteOptions(autocompleteList, data, selectSite, "לא נמצאו אתרים");
     }, 250);
   });
 
   document.addEventListener("click", (e) => {
-    if (!e.target.closest(".search-wrapper")) autocompleteList.style.display = "none";
+    if (!e.target.closest(".search-wrapper")) {
+      autocompleteList.style.display = "none";
+      document.getElementById("adminAutocompleteList").style.display = "none";
+    }
   });
 
   async function selectSite(site) {
@@ -798,24 +915,20 @@
       const currentTemp = Number(item.temp_amount) || 0;
       const newTemp = currentTemp + item.requested_qty;
 
-      let patchUrl = SUPABASE_URL + "/rest/v1/inventory?site_id=eq." + encodeURIComponent(String(currentSite.site_id)) +
-        "&item_id=eq." + encodeURIComponent(String(item.item_id));
-
-      if (isValidBarcode(item.barcode)) {
-        patchUrl += "&barcode=eq." + encodeURIComponent(String(item.barcode).trim());
-      } else {
-        patchUrl += "&or=(barcode.is.null,barcode.eq.)";
-      }
+      // עדכון השורה המדויקת לפי id
+      const patchUrl = SUPABASE_URL + "/rest/v1/inventory?id=eq." + encodeURIComponent(item.id);
 
       const patchRes = await fetch(patchUrl, {
         method: "PATCH",
-        headers: { ...authHeaders(), "Prefer": "return=minimal" },
+        headers: { ...authHeaders(), "Prefer": "return=representation" },
         body: JSON.stringify({ temp_amount: newTemp })
       });
 
       if (!patchRes.ok) {
         const patchErr = await patchRes.text();
         tempUpdateErrors.push(item.item_id + ": " + patchErr);
+      } else if ((await patchRes.json()).length === 0) {
+        tempUpdateErrors.push(item.item_id + ": לא עודכנה אף שורה");
       }
     }
 
@@ -1034,6 +1147,7 @@
   }
 
   async function clearAllSubmissions() {
+    if (!isAdmin()) return;
     if (!confirm("האם אתה בטוח שברצונך למחוק ולנקות את כל בקשות הבלאי מהרשימה? פעולה זו אינה הפיכה.")) {
       return;
     }
@@ -1069,6 +1183,193 @@
     msgEl.style.color = "var(--success)";
     msgEl.textContent = "כל בקשות הבלאי נוקו בהצלחה.";
   }
+
+  // === ניהול משתמשים (מנהל בלבד) ===
+  const adminSiteSearch = document.getElementById("adminSiteSearch");
+  const adminAutocompleteList = document.getElementById("adminAutocompleteList");
+
+  function setMsg(id, text, isError) {
+    const el = document.getElementById(id);
+    el.style.color = isError ? "var(--danger)" : "var(--success)";
+    el.textContent = text;
+  }
+
+  function openUsersView() {
+    if (!isAdmin()) return;
+    document.getElementById("homeBanner").classList.add("hidden");
+    document.getElementById("userFilterInput").value = "";
+    closeUserSites();
+    showView("usersView");
+    loadUsers();
+  }
+
+  async function loadUsers() {
+    document.getElementById("tbodyUsers").innerHTML = '<tr><td colspan="5" class="empty-msg">טוען משתמשים...</td></tr>';
+    setMsg("usersMsg", "");
+    const url = SUPABASE_URL + "/rest/v1/app_users?select=user_id,email,full_name,role,user_sites(site_id,site_name)&order=email";
+    const res = await fetch(url, { headers: authHeaders() });
+    if (res.status === 401) { logout(); return; }
+    allUsers = res.ok ? await res.json() : [];
+    renderUsersTable();
+    if (!res.ok) setMsg("usersMsg", "שגיאה בטעינת המשתמשים.", true);
+  }
+
+  function renderUsersTable() {
+    const tbody = document.getElementById("tbodyUsers");
+    const q = document.getElementById("userFilterInput").value.trim().toLowerCase();
+    const users = allUsers.filter(u => ((u.full_name || "") + " " + (u.email || "")).toLowerCase().includes(q));
+    tbody.innerHTML = "";
+    if (users.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">אין משתמשים להצגה</td></tr>';
+      return;
+    }
+
+    users.forEach(u => {
+      const tr = document.createElement("tr");
+      const cell = (content) => {
+        const td = document.createElement("td");
+        td.append(content);
+        tr.appendChild(td);
+      };
+
+      const select = document.createElement("select");
+      select.add(new Option("משתמש רגיל", "user"));
+      select.add(new Option("מנהל", "admin"));
+      select.value = u.role;
+      // מנהל לא יכול לשנות את התפקיד של עצמו
+      select.disabled = u.user_id === session.user.id;
+      select.addEventListener("change", () => changeRole(u, select));
+
+      cell(u.full_name || "-");
+      cell(u.email || "-");
+      cell(select);
+      cell(u.role === "admin" ? "כל האתרים" : u.user_sites.length + " אתרים");
+
+      if (u.role === "admin") {
+        cell("");
+      } else {
+        const btn = document.createElement("button");
+        btn.className = "btn btn-add";
+        btn.textContent = "ניהול אתרים";
+        btn.addEventListener("click", () => openUserSites(u.user_id));
+        cell(btn);
+      }
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function changeRole(user, select) {
+    const newRole = select.value;
+    const label = newRole === "admin" ? "מנהל" : "משתמש רגיל";
+    if (!confirm("לשנות את התפקיד של " + (user.full_name || user.email) + " ל" + label + "?")) {
+      select.value = user.role;
+      return;
+    }
+    select.disabled = true;
+    const res = await fetch(SUPABASE_URL + "/rest/v1/app_users?user_id=eq." + encodeURIComponent(user.user_id), {
+      method: "PATCH",
+      headers: { ...authHeaders(), "Prefer": "return=representation" },
+      body: JSON.stringify({ role: newRole })
+    });
+    if (res.status === 401) { logout(); return; }
+    const data = await res.json();
+    if (!res.ok || !data.length) {
+      select.value = user.role;
+      select.disabled = false;
+      setMsg("usersMsg", "עדכון התפקיד נכשל: " + (data.message || "אין הרשאה"), true);
+      return;
+    }
+    user.role = newRole;
+    if (editUserId === user.user_id) closeUserSites();
+    renderUsersTable();
+    setMsg("usersMsg", "התפקיד עודכן.");
+  }
+
+  function openUserSites(userId) {
+    editUserId = userId;
+    const u = allUsers.find(x => x.user_id === userId);
+    document.getElementById("editUserName").textContent = u.full_name || u.email;
+    adminSiteSearch.value = "";
+    adminAutocompleteList.style.display = "none";
+    setMsg("userSitesMsg", "");
+    renderUserSites();
+    const card = document.getElementById("userSitesCard");
+    card.classList.remove("hidden");
+    card.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function closeUserSites() {
+    editUserId = null;
+    clearTimeout(adminSearchTimeout);
+    document.getElementById("userSitesCard").classList.add("hidden");
+  }
+
+  function renderUserSites() {
+    const box = document.getElementById("userSitesChips");
+    const u = allUsers.find(x => x.user_id === editUserId);
+    box.innerHTML = "";
+    if (!u) return;
+    if (u.user_sites.length === 0) {
+      box.textContent = "לא שויכו אתרים. המשתמש לא רואה כרגע אף אתר.";
+      return;
+    }
+    u.user_sites.forEach(site => {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.append(site.site_id + " - " + (site.site_name || "ללא שם"));
+      const x = document.createElement("button");
+      x.type = "button";
+      x.textContent = "×";
+      x.title = "הסר אתר";
+      x.addEventListener("click", () => removeUserSite(u, site.site_id));
+      chip.appendChild(x);
+      box.appendChild(chip);
+    });
+  }
+
+  async function addUserSite(site) {
+    const u = allUsers.find(x => x.user_id === editUserId);
+    if (!u) return;
+    adminAutocompleteList.style.display = "none";
+    adminSiteSearch.value = "";
+    const row = { site_id: String(site.site_id), site_name: site.site_name || "" };
+    if (u.user_sites.some(s => s.site_id === row.site_id)) {
+      setMsg("userSitesMsg", "האתר כבר משויך למשתמש.", true);
+      return;
+    }
+    const res = await fetch(SUPABASE_URL + "/rest/v1/user_sites", {
+      method: "POST",
+      headers: { ...authHeaders(), "Prefer": "return=minimal" },
+      body: JSON.stringify({ user_id: u.user_id, ...row })
+    });
+    if (res.status === 401) { logout(); return; }
+    if (!res.ok) { setMsg("userSitesMsg", "הוספת האתר נכשלה: " + await res.text(), true); return; }
+    u.user_sites.push(row);
+    renderUserSites();
+    renderUsersTable();
+    setMsg("userSitesMsg", "האתר נוסף.");
+  }
+
+  async function removeUserSite(u, siteId) {
+    const url = SUPABASE_URL + "/rest/v1/user_sites?user_id=eq." + encodeURIComponent(u.user_id) + "&site_id=eq." + encodeURIComponent(siteId);
+    const res = await fetch(url, { method: "DELETE", headers: { ...authHeaders(), "Prefer": "return=minimal" } });
+    if (res.status === 401) { logout(); return; }
+    if (!res.ok) { setMsg("userSitesMsg", "הסרת האתר נכשלה: " + await res.text(), true); return; }
+    u.user_sites = u.user_sites.filter(s => s.site_id !== siteId);
+    renderUserSites();
+    renderUsersTable();
+    setMsg("userSitesMsg", "האתר הוסר.");
+  }
+
+  adminSiteSearch.addEventListener("input", () => {
+    const query = adminSiteSearch.value.trim();
+    clearTimeout(adminSearchTimeout);
+    if (!query) { adminAutocompleteList.style.display = "none"; return; }
+    adminSearchTimeout = setTimeout(async () => {
+      const data = await searchAllSites(query);
+      if (data) renderSiteOptions(adminAutocompleteList, data, addUserSite, "לא נמצאו אתרים");
+    }, 250);
+  });
 </script>
 </body>
 </html>
