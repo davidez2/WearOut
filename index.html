@@ -55,6 +55,7 @@
     .btn-success:hover { background: #15803d; }
     .btn-outline { background: #f1f5f9; color: var(--text); border: 1px solid var(--border); }
     .btn-add { background: #e2e8f0; color: var(--text); padding: 6px 12px; font-size: 0.9rem; }
+    .btn-add:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-remove { background: #fee2e2; color: var(--danger); padding: 6px 12px; font-size: 0.9rem; }
 
     .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 800px; margin: 40px auto; }
@@ -84,17 +85,17 @@
     .dropzone { flex: 1; border: 2px dashed transparent; border-radius: 8px; padding: 6px; overflow-y: auto; max-height: 480px; }
     .dropzone.drag-over { border-color: var(--primary); background: #eff6ff; }
     .item-card { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 10px; cursor: grab; }
+    .item-card.out-of-stock { opacity: 0.55; cursor: not-allowed; background: #f1f5f9; }
     .item-card.in-selected { background: #f0fdf4; border-color: #bbf7d0; cursor: default; }
     .item-title { font-weight: 700; margin-bottom: 4px; }
     .item-meta { font-size: 0.85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; }
     .item-actions { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; }
     .qty-box { display: flex; align-items: center; gap: 6px; }
     .qty-box label { margin: 0; font-size: 0.85rem; }
-    .qty-box input { width: 75px; padding: 6px; margin: 0; text-align: center; }
+    .qty-box input { width: 85px; padding: 6px; margin: 0; text-align: center; }
     .empty-msg { text-align: center; color: var(--muted); padding: 40px 10px; }
     .status-msg { margin-top: 12px; font-weight: 600; text-align: center; }
 
-    /* טבלת צפייה בבקשות */
     .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
     .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
     table { width: 100%; border-collapse: collapse; background: #fff; font-size: 0.92rem; }
@@ -107,7 +108,6 @@
 <body>
 
 <div class="container">
-  <!-- סרגל עליון למשתמש מחובר -->
   <div id="topbar" class="topbar hidden">
     <div>שלום, <span id="userDisplay" class="user-info"></span></div>
     <div style="display:flex; gap:10px;">
@@ -116,7 +116,6 @@
     </div>
   </div>
 
-  <!-- מסך 1: התחברות והרשמה -->
   <div id="authView" class="card auth-box">
     <div class="tabs">
       <div id="tabLogin" class="tab active" onclick="switchAuthMode('login')">התחברות</div>
@@ -138,7 +137,6 @@
     <div id="authMsg" class="status-msg"></div>
   </div>
 
-  <!-- מסך 2: דף פתיחה (2 אפשרויות) -->
   <div id="homeView" class="hidden">
     <h1 style="text-align:center;">בחר פעולה לביצוע</h1>
     <div class="menu-grid">
@@ -153,7 +151,6 @@
     </div>
   </div>
 
-  <!-- מסך 3: טופס בקשת בלאי -->
   <div id="wearoutView" class="hidden">
     <h1>יצירת בקשת בלאי</h1>
     <div class="card">
@@ -196,7 +193,6 @@
     </div>
   </div>
 
-  <!-- מסך 4: הצגת בקשות וייצוא CSV -->
   <div id="requestsView" class="hidden">
     <h1>רשימת בקשות בלאי</h1>
     <div class="card">
@@ -237,7 +233,7 @@
 <script>
   const SUPABASE_URL = "https://efrvvyixqjyvnwblxsxq.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_SD1Dz96fmRwa8yQc6Ql3MA_sFMI4kVe";
-  
+
   let authMode = "login";
   let session = null;
   let currentSite = null;
@@ -250,6 +246,18 @@
     return String(str)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;")
       .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function isValidBarcode(val) {
+    if (val === null || val === undefined) return false;
+    const s = String(val).trim().toLowerCase();
+    return s !== "" && s !== "null" && s !== "undefined" && s !== "none" && s !== "-" && s !== "0";
+  }
+
+  function getAvailableStock(item) {
+    const val = Number(item.total_amount);
+    if (isNaN(val) || val < 0) return 0;
+    return Math.floor(val);
   }
 
   function showView(viewId) {
@@ -457,9 +465,12 @@
     }
 
     filtered.forEach(item => {
+      const stock = getAvailableStock(item);
+      const isOutOfStock = stock <= 0;
+
       const card = document.createElement("div");
-      card.className = "item-card";
-      card.draggable = true;
+      card.className = "item-card" + (isOutOfStock ? " out-of-stock" : "");
+      card.draggable = !isOutOfStock;
 
       const titleDiv = document.createElement("div");
       titleDiv.className = "item-title";
@@ -469,22 +480,26 @@
       metaDiv.className = "item-meta";
       metaDiv.innerHTML =
         "<span><strong>מק״ט:</strong> " + escapeHtml(item.item_id || "-") + "</span>" +
-        "<span><strong>ברקוד:</strong> " + escapeHtml(item.barcode || "-") + "</span>" +
-        "<span><strong>במלאי:</strong> " + (item.total_amount ?? 0) + "</span>";
+        "<span><strong>ברקוד:</strong> " + (isValidBarcode(item.barcode) ? escapeHtml(item.barcode) : "-") + "</span>" +
+        "<span><strong>במלאי:</strong> " + stock + "</span>";
 
       const actionsDiv = document.createElement("div");
       actionsDiv.className = "item-actions";
 
       const hintSpan = document.createElement("span");
       hintSpan.style.fontSize = "0.8rem";
-      hintSpan.style.color = "#64748b";
-      hintSpan.textContent = "גרור או לחץ";
+      hintSpan.style.color = isOutOfStock ? "var(--danger)" : "#64748b";
+      hintSpan.textContent = isOutOfStock ? "אין מלאי זמין באתר" : "גרור או לחץ";
 
       const addBtn = document.createElement("button");
       addBtn.type = "button";
       addBtn.className = "btn btn-add";
       addBtn.textContent = "+ הוסף";
-      addBtn.addEventListener("click", () => addItem(item._uid));
+      addBtn.disabled = isOutOfStock;
+      if (!isOutOfStock) {
+        addBtn.addEventListener("click", () => addItem(item._uid));
+        card.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", item._uid));
+      }
 
       actionsDiv.appendChild(hintSpan);
       actionsDiv.appendChild(addBtn);
@@ -492,8 +507,6 @@
       card.appendChild(titleDiv);
       card.appendChild(metaDiv);
       card.appendChild(actionsDiv);
-
-      card.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", item._uid));
       availableList.appendChild(card);
     });
   }
@@ -510,8 +523,10 @@
   function addItem(uid) {
     const item = siteItems.find(i => i._uid === uid);
     if (!item || selectedItems.has(uid)) return;
-    const hasBarcode = item.barcode !== null && item.barcode !== undefined && String(item.barcode).trim() !== "";
-    selectedItems.set(uid, { ...item, requested_qty: hasBarcode ? 1 : 1 });
+    const stock = getAvailableStock(item);
+    if (stock <= 0) return;
+
+    selectedItems.set(uid, { ...item, requested_qty: 1 });
     renderAvailableItems();
     renderSelectedItems();
   }
@@ -535,8 +550,13 @@
     selectedItems.forEach((item, uid) => {
       const card = document.createElement("div");
       card.className = "item-card in-selected";
-      const hasBarcode = item.barcode !== null && item.barcode !== undefined && String(item.barcode).trim() !== "";
-      const maxQty = hasBarcode ? 1 : (Number(item.total_amount) || 9999);
+      const hasBarcode = isValidBarcode(item.barcode);
+      const stock = getAvailableStock(item);
+      const maxQty = hasBarcode ? 1 : stock;
+
+      if (item.requested_qty > maxQty) {
+        item.requested_qty = maxQty;
+      }
 
       const titleDiv = document.createElement("div");
       titleDiv.className = "item-title";
@@ -546,8 +566,8 @@
       metaDiv.className = "item-meta";
       metaDiv.innerHTML =
         "<span><strong>מק״ט:</strong> " + escapeHtml(item.item_id || "-") + "</span>" +
-        "<span><strong>ברקוד:</strong> " + escapeHtml(item.barcode || "-") + "</span>" +
-        "<span><strong>זמין:</strong> " + (item.total_amount ?? 0) + "</span>";
+        "<span><strong>ברקוד:</strong> " + (hasBarcode ? escapeHtml(item.barcode) : "-") + "</span>" +
+        "<span><strong>מקסימום זמין:</strong> " + maxQty + "</span>";
 
       const actionsDiv = document.createElement("div");
       actionsDiv.className = "item-actions";
@@ -556,20 +576,34 @@
       qtyBox.className = "qty-box";
 
       const qtyLabel = document.createElement("label");
-      qtyLabel.textContent = hasBarcode ? "כמות (פריט סריאלי):" : "כמות:";
+      qtyLabel.textContent = hasBarcode ? "כמות (סריאלי):" : "כמות (עד " + maxQty + "):";
 
       const qtyInput = document.createElement("input");
       qtyInput.type = "number";
       qtyInput.min = "1";
       qtyInput.max = String(maxQty);
       qtyInput.value = hasBarcode ? "1" : String(item.requested_qty);
-      if (hasBarcode) {
+
+      if (hasBarcode || maxQty <= 1) {
         qtyInput.disabled = true;
         item.requested_qty = 1;
       } else {
-        qtyInput.addEventListener("change", (e) => {
-          let val = parseInt(e.target.value, 10) || 1;
-          if (val < 1) val = 1;
+        qtyInput.addEventListener("input", (e) => {
+          const raw = e.target.value;
+          if (raw === "") return;
+          let val = parseInt(raw, 10);
+          if (isNaN(val) || val < 1) {
+            val = 1;
+            e.target.value = "1";
+          } else if (val > maxQty) {
+            val = maxQty;
+            e.target.value = String(maxQty);
+          }
+          item.requested_qty = val;
+        });
+        qtyInput.addEventListener("blur", (e) => {
+          let val = parseInt(e.target.value, 10);
+          if (isNaN(val) || val < 1) val = 1;
           if (val > maxQty) val = maxQty;
           e.target.value = String(val);
           item.requested_qty = val;
@@ -604,10 +638,12 @@
 
     const submitterName = session.user?.user_metadata?.full_name || session.user?.email || "";
     const payloadItems = Array.from(selectedItems.values()).map(({ _uid, ...rest }) => {
-      const hasBarcode = rest.barcode !== null && rest.barcode !== undefined && String(rest.barcode).trim() !== "";
+      const hasBarcode = isValidBarcode(rest.barcode);
+      const maxQty = getAvailableStock(rest);
+      const safeQty = hasBarcode ? 1 : Math.min(Math.max(1, Number(rest.requested_qty) || 1), maxQty);
       return {
         ...rest,
-        requested_qty: hasBarcode ? 1 : (Number(rest.requested_qty) || 1)
+        requested_qty: safeQty
       };
     });
 
@@ -668,12 +704,17 @@
     flattenedRows = [];
 
     (Array.isArray(submissions) ? submissions : []).forEach(sub => {
-      const items = Array.isArray(sub.selected_items) ? sub.selected_items : [];
+      let items = sub.selected_items;
+      if (typeof items === "string") {
+        try { items = JSON.parse(items); } catch (e) { items = []; }
+      }
+      if (!Array.isArray(items)) items = [];
+
       const dateStr = sub.created_at ? new Date(sub.created_at).toLocaleString("he-IL") : "";
 
       items.forEach(item => {
-        const rawBarcode = item.barcode !== null && item.barcode !== undefined ? String(item.barcode).trim() : "";
-        const hasBarcode = rawBarcode !== "";
+        const hasBarcode = isValidBarcode(item.barcode);
+        const cleanBarcode = hasBarcode ? String(item.barcode).trim() : "";
         const amount = hasBarcode ? 1 : (Number(item.requested_qty) || 1);
 
         flattenedRows.push({
@@ -683,12 +724,19 @@
           site_name: sub.site_name || item.site_name || "",
           item_id: item.item_id || "",
           item_name: item.item_name || "",
-          barcode: rawBarcode,
+          barcode: cleanBarcode,
           amount: amount,
           notes: sub.notes || ""
         });
       });
     });
+
+    if (Array.isArray(submissions) && submissions.length === 0) {
+      msgEl.style.color = "var(--danger)";
+      msgEl.textContent = "השרת החזיר 0 בקשות (בדוק שהרצת מדיניות SELECT RLS ב-Supabase על טבלת submissions).";
+    } else {
+      msgEl.style.color = "var(--muted)";
+    }
 
     renderRequestsTable();
   }
@@ -712,7 +760,9 @@
     const exportBtn = document.getElementById("exportCsvBtn");
     const rows = getFilteredRows();
 
-    msgEl.textContent = "מציג " + rows.length + " שורות פריטים מתוך בקשות הבלאי";
+    if (flattenedRows.length > 0) {
+      msgEl.textContent = "מציג " + rows.length + " שורות פריטים מתוך בקשות הבלאי";
+    }
     exportBtn.disabled = rows.length === 0;
     tbody.innerHTML = "";
 
@@ -753,7 +803,7 @@
     const lines = [headers.join(",")];
 
     rows.forEach(r => {
-      const hasBarcode = r.barcode !== "";
+      const hasBarcode = isValidBarcode(r.barcode);
       const amount = hasBarcode ? 1 : r.amount;
       lines.push([
         csvEscape(r.site_id),
@@ -765,7 +815,6 @@
       ].join(","));
     });
 
-    // הוספת BOM כדי שעברית תיפתח תקין באקסל
     const csvContent = "\uFEFF" + lines.join("\r\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
