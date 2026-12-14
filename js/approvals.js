@@ -66,15 +66,15 @@ function renderApprovals() {
     const wrap = document.createElement("div");
     wrap.className = "table-wrap";
     const table = document.createElement("table");
-    table.innerHTML = "<thead><tr><th>מקט</th><th>פריט</th><th>סוג</th><th>כמות</th><th>טבוע</th><th>מיקום</th><th>סיבת בלאי</th><th>החלטה</th></tr></thead>";
+    table.innerHTML = "<thead><tr><th>מס׳ אתר</th><th>שם אתר</th><th>פריט</th><th>סוג</th><th>טבוע</th><th>מיקום</th><th>סיבת בלאי</th><th>החלטה</th></tr></thead>";
     const tbody = document.createElement("tbody");
 
     rows.forEach(({ item, idx }) => {
       const tr = document.createElement("tr");
-      const qty = isValidBarcode(item.barcode) ? 1 : (Number(item.requested_qty) || 1);
       tr.innerHTML =
-        "<td>" + escapeHtml(item.item_id) + "</td><td>" + escapeHtml(item.item_name || "") + "</td>" +
-        "<td>" + CATEGORY_LABELS[getItemCategory(item.item_id)] + "</td><td>" + qty + "</td>" +
+        "<td>" + escapeHtml(sub.site_id) + "</td><td>" + escapeHtml(sub.site_name || "") + "</td>" +
+        "<td>" + escapeHtml(item.item_name || "") + "</td>" +
+        "<td>" + CATEGORY_LABELS[getItemCategory(item.item_id)] + "</td>" +
         "<td>" + (isValidBarcode(item.barcode) ? escapeHtml(item.barcode) : "-") + "</td>" +
         "<td>" + escapeHtml(item.ac_location || "-") + "</td><td>" + escapeHtml(item.wear_reason || "") + "</td>";
       const td = document.createElement("td");
