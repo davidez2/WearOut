@@ -16,7 +16,9 @@ function getAvailableStock(item) {
   return Math.floor(val);
 }
 
-function itemGroup(item) { return getItemCategory(item.item_id) === "general" ? "general" : "special"; }
+// כל קטגוריה (רגיל / מיזוג / מחשוב) היא בקשה נפרדת
+function itemGroup(item) { return getItemCategory(item.item_id); }
+const GROUP_NAMES = { general: "פריטים רגילים", ac: "פריטי מיזוג", it: "פריטי מחשוב" };
 
 function isCategoryConflict(item) {
   if (selectedItems.size === 0) return false;
@@ -177,9 +179,7 @@ function renderAvailableItems() {
     hintSpan.style.fontSize = "0.8rem";
     hintSpan.style.color = isOutOfStock ? "var(--danger)" : "#64748b";
     hintSpan.textContent = noStock ? "אין מלאי זמין באתר"
-      : conflict ? (itemGroup(selectedItems.values().next().value) === "general"
-          ? "לא ניתן לשלב פריטי מחשוב/מיזוג בבקשה עם פריטים רגילים"
-          : "לא ניתן לשלב פריטים רגילים בבקשה עם פריטי מחשוב/מיזוג")
+      : conflict ? "לא ניתן לשלב " + GROUP_NAMES[itemGroup(item)] + " בבקשה עם " + GROUP_NAMES[itemGroup(selectedItems.values().next().value)]
       : "גרור או לחץ";
 
     const addBtn = document.createElement("button");
@@ -245,7 +245,7 @@ function updateSubmitState() {
 function renderSelectedItems() {
   document.getElementById("selectedCount").textContent = selectedItems.size + " נבחרו";
   updateSubmitState();
-  const hasSpecial = Array.from(selectedItems.values()).some(i => itemGroup(i) === "special");
+  const hasSpecial = Array.from(selectedItems.values()).some(i => itemGroup(i) !== "general");
   document.getElementById("approvalNote").textContent = hasSpecial
     ? "פריטי מחשוב ומיזוג בבקשה זו יועברו לאישור מנהל." : "";
   selectedZone.innerHTML = "";
@@ -448,8 +448,9 @@ document.getElementById("submitBtn").addEventListener("click", async () => {
   // יצירת טופס PDF והורדתו למחשב
   statusMsg.textContent = "יוצר טופס PDF...";
   let pdfError = null;
+  let pdfCount = 0;
   try {
-    await downloadWearoutPdf(currentSite, itemsList, submitterName);
+    pdfCount = await downloadWearoutPdf(currentSite, itemsList, submitterName);
   } catch (err) {
     pdfError = err.message || String(err);
   }
@@ -469,7 +470,7 @@ document.getElementById("submitBtn").addEventListener("click", async () => {
     banner.style.background = "#dcfce7";
     banner.style.borderColor = "#86efac";
     banner.style.color = "#166534";
-    banner.textContent = "בקשת הבלאי נוצרה בהצלחה, טופס ה-PDF הורד למחשב ועמודת temp_amount עודכנה במלאי!" + (needsApproval ? " פריטי המחשוב/המיזוג הועברו לאישור מנהל." : "");
+    banner.textContent = "בקשת הבלאי נוצרה בהצלחה, " + (pdfCount > 1 ? pdfCount + " טפסי PDF (אחד לכל קבוצה) הורדו" : "טופס ה-PDF הורד") + " למחשב ועמודת temp_amount עודכנה במלאי!" + (needsApproval ? " פריטי המחשוב/המיזוג הועברו לאישור מנהל." : "");
   }
   showView("homeView");
 });
