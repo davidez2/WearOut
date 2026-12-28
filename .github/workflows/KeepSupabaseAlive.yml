@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Call heartbeat() and read a table through the REST API
+      - name: Call heartbeat()
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -31,9 +31,4 @@ jobs:
           $CURL -X POST "$BASE/rpc/heartbeat" "${H[@]}" -d '{}'
           echo
 
-          # A plain table read too. With RLS the anon key may get an empty list; that still counts as a query,
-          # and only an HTTP error fails the job.
-          echo "2) table read"
-          $CURL "$BASE/inventory?select=id&limit=1" "${H[@]}"
-          echo
           echo "Supabase responded OK"
