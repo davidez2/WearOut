@@ -32,7 +32,7 @@ function getItemCategory(mkt) {
 const CATEGORY_LABELS = { ac: "מיזוג", it: "מחשוב", general: "כללי" };
 
 function showView(viewId) {
-  ["authView", "homeView", "wearoutView", "requestsView", "usersView", "importView", "approvalView"].forEach(id => {
+  ["authView", "homeView", "wearoutView", "requestsView", "usersView", "importView", "approvalView", "auditView"].forEach(id => {
     document.getElementById(id).classList.add("hidden");
   });
   document.getElementById(viewId).classList.remove("hidden");
