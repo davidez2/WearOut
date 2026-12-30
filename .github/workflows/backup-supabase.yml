@@ -1,0 +1,51 @@
+name: Backup Supabase
+
+# גיבוי יומי מוצפן של סכמת public (טבלאות ונתונים) ל-Artifact של GitHub.
+# חשוב: הריפו ציבורי (GitHub Pages), לכן הקובץ מוצפן עם BACKUP_PASSPHRASE לפני ההעלאה.
+on:
+  schedule:
+    - cron: "40 2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PG_MAJOR: "17"   # צריך להיות זהה לגרסת ה-Postgres בפרויקט (Settings > Infrastructure)
+    steps:
+      - name: Install matching pg_dump
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y "postgresql-client-${PG_MAJOR}"
+
+      - name: Dump and encrypt
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}" ] || [ -z "${BACKUP_PASSPHRASE:-}" ]; then
+            echo "::error::Missing SUPABASE_DB_URL or BACKUP_PASSPHRASE repository secret"
+            exit 1
+          fi
+          "/usr/lib/postgresql/${PG_MAJOR}/bin/pg_dump" "$SUPABASE_DB_URL" \
+              --schema=public --no-owner --no-privileges --format=custom \
+            | gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 \
+                  --passphrase-file <(printf '%s' "$BACKUP_PASSPHRASE") \
+                  -o backup.dump.gpg
+          SIZE=$(stat -c%s backup.dump.gpg)
+          echo "Encrypted backup size: $SIZE bytes"
+          [ "$SIZE" -gt 2000 ] || { echo "::error::Backup looks empty"; exit 1; }
+
+      - name: Upload encrypted backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabase-backup-${{ github.run_id }}
+          path: backup.dump.gpg
+          retention-days: 30
+          if-no-files-found: error
