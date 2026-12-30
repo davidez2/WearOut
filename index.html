@@ -1,311 +1,64 @@
-<!DOCTYPE html>
-<html lang="he" dir="rtl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>מערכת ניהול בלאי ומלאי</title>
-  <link rel="stylesheet" href="css/style.css?v=1" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js" defer></script>
-</head>
-<body>
+שלום, 
+חזרה לדף הראשי התנתק 
+התחברות למערכת
+כתובת אימייל:  סיסמה:  התחבר למערכת 
+בחר פעולה לביצוע
+יצירת בקשת בלאי
 
-<div class="container">
-  <div id="topbar" class="topbar hidden">
-    <div>שלום, <span id="userDisplay" class="user-info"></span></div>
-    <div style="display:flex; gap:10px;">
-      <button id="backHomeBtn" class="btn btn-outline hidden" onclick="showView('homeView')">חזרה לדף הראשי</button>
-      <button class="btn btn-outline" onclick="logout()">התנתק</button>
-    </div>
-  </div>
+איתור אתר, בחירת פריטים מהמלאי והגשת בקשת בלאי
+הצגת בקשות וייצוא CSV
 
-  <div id="authView" class="card auth-box">
-    <div class="tabs">
-      <div id="tabLogin" class="tab active" onclick="switchAuthMode('login')">התחברות</div>
-      <div id="tabSignup" class="tab" onclick="switchAuthMode('signup')">הרשמת משתמש חדש</div>
-    </div>
+צפייה בבקשות הבלאי לפי קטגוריות וייצוא לקבצי CSV
+ניהול משתמשים
 
-    <div id="signupNameGroup" class="hidden">
-      <label for="authFullName">שם מלא:</label>
-      <input type="text" id="authFullName" placeholder="הזן שם פרטי ומשפחה" />
-    </div>
+הגדרת תפקידים ושיוך אתרים למשתמשים
+אישור בקשות מיזוג ומחשוב
 
-    <label for="authEmail">כתובת אימייל:</label>
-    <input type="email" id="authEmail" placeholder="name@example.com" dir="ltr" />
+אישור או סירוב של פריטי מיזוג ומחשוב בבקשות
+יומן פעילות
 
-    <label for="authPassword">סיסמה (לפחות 6 תווים):</label>
-    <input type="password" id="authPassword" placeholder="••••••" dir="ltr" />
+מי אישר, דחה, שינה תפקיד או טען מלאי, ומתי
+טעינת מלאי מקובץ
 
-    <button id="authSubmitBtn" class="btn btn-primary" onclick="handleAuth()">התחבר למערכת</button>
-    <div id="authMsg" class="status-msg"></div>
-  </div>
-
-  <div id="homeView" class="hidden">
-    <div id="homeBanner" class="banner-msg hidden"></div>
-    <h1 style="text-align:center;">בחר פעולה לביצוע</h1>
-    <div class="menu-grid">
-      <div class="menu-card" onclick="openWearoutView()">
-        <h2>יצירת בקשת בלאי</h2>
-        <p>איתור אתר, בחירת פריטים מהמלאי והגשת בקשת בלאי</p>
-      </div>
-      <div class="menu-card" onclick="openRequestsView()">
-        <h2>הצגת בקשות וייצוא CSV</h2>
-        <p>צפייה בבקשות הבלאי לפי קטגוריות וייצוא לקבצי CSV</p>
-      </div>
-      <div id="usersMenuCard" class="menu-card hidden" onclick="openUsersView()">
-        <h2>ניהול משתמשים</h2>
-        <p>הגדרת תפקידים ושיוך אתרים למשתמשים</p>
-      </div>
-      <div id="approvalMenuCard" class="menu-card hidden" onclick="openApprovalView()">
-        <h2>אישור בקשות מיזוג ומחשוב</h2>
-        <p>אישור או סירוב של פריטי מיזוג ומחשוב בבקשות</p>
-      </div>
-      <div id="importMenuCard" class="menu-card hidden" onclick="openImportView()">
-        <h2>טעינת מלאי מקובץ</h2>
-        <p>עדכון טבלת המלאי מקובץ CSV</p>
-      </div>
-    </div>
-  </div>
-
-  <div id="wearoutView" class="hidden">
-    <h1>יצירת בקשת בלאי</h1>
-    <div class="card">
-      <label for="siteSearch">חיפוש אתר (לפי מספר אתר או שם אתר):</label>
-      <div class="search-wrapper">
-        <input type="text" id="siteSearch" placeholder="הקלד מספר אתר או שם אתר..." autocomplete="off" style="margin-bottom:0;" />
-        <div id="autocompleteList" class="autocomplete-list"></div>
-      </div>
-      <div id="selectedSiteBadge" class="selected-site-badge" style="margin-top:10px;"></div>
-    </div>
-
-    <div class="board">
-      <div class="column">
-        <div class="column-header">
-          <h3>פריטים זמינים באתר</h3>
-          <span id="availableCount" style="color:var(--muted); font-size:0.9rem;">0 פריטים</span>
-        </div>
-        <input type="text" id="itemFilter" placeholder="סינון מהיר (מק״ט, ברקוד, שם פריט)..." disabled style="padding:8px; font-size:0.9rem;" />
-        <div id="availableList" class="dropzone">
-          <div class="empty-msg">בחר אתר למעלה כדי להציג את הפריטים שלו</div>
-        </div>
-      </div>
-
-      <div class="column">
-        <div class="column-header">
-          <h3>פריטים שנבחרו לבלאי</h3>
-          <span id="selectedCount" style="color:var(--primary); font-weight:600; font-size:0.9rem;">0 נבחרו</span>
-        </div>
-        <div id="selectedZone" class="dropzone">
-          <div class="empty-msg">גרור פריטים לכאן (או לחץ "+ הוסף")</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:20px;">
-      <label for="notes">הערות לבקשה (אופציונלי):</label>
-      <input type="text" id="notes" placeholder="הוסף הערות לבקשת הבלאי..." />
-      <div id="approvalNote" style="color:var(--muted); margin-bottom:12px; font-size:0.9rem;"></div>
-      <button id="submitBtn" class="btn btn-primary" disabled>צור בקשה</button>
-      <div id="statusMsg" class="status-msg"></div>
-    </div>
-  </div>
-
-  <div id="requestsView" class="hidden">
-    <h1>רשימת בקשות בלאי</h1>
-    <div class="card">
-      <div class="toolbar" style="margin-bottom:0;">
-        <div style="flex:1; min-width:240px;">
-          <input type="text" id="reqFilterInput" placeholder="חיפוש בכל הרשימות לפי מק״ט, טבוע, מחסן, תאריך או הערות..." style="margin:0;" oninput="renderAllRequestTables()" />
-        </div>
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <button class="btn btn-outline" onclick="loadSubmissions()">רענן נתונים</button>
-          <button id="clearRequestsBtn" class="btn btn-danger" onclick="clearAllSubmissions()" disabled>נקה בקשות</button>
-        </div>
-      </div>
-      <div id="reqStatusMsg" style="margin-top:10px; color:var(--muted); font-size:0.9rem;"></div>
-    </div>
-
-    <!-- רשימה 1: בלאי מיזוג -->
-    <div class="card">
-      <div class="section-header">
-        <div>
-          <h2>בלאי מיזוג <span id="acCountBadge" class="section-subtitle">(0 פריטים)</span></h2>
-        </div>
-        <button id="exportAcBtn" class="btn btn-success" onclick="exportCategoryCsv('ac')" disabled>ייצא בלאי מיזוג (CSV)</button>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>מקט</th>
-              <th>טבוע</th>
-              <th>מחסן</th>
-              <th>כמות</th>
-              <th>תאריך</th>
-              <th>סוג</th>
-              <th>סטאטוס</th>
-              <th>מס תעודה</th>
-              <th>סוג פעולה</th>
-              <th>הערות</th>
-              <th>אישור</th>
-            </tr>
-          </thead>
-          <tbody id="tbodyAc">
-            <tr><td colspan="11" class="empty-msg">טוען נתונים...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- רשימה 2: בלאי מחשוב -->
-    <div class="card">
-      <div class="section-header">
-        <div>
-          <h2>בלאי מחשוב <span id="itCountBadge" class="section-subtitle">(0 פריטים)</span></h2>
-        </div>
-        <button id="exportItBtn" class="btn btn-success" onclick="exportCategoryCsv('it')" disabled>ייצא בלאי מחשוב (CSV)</button>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>מקט</th>
-              <th>טבוע</th>
-              <th>מחסן</th>
-              <th>כמות</th>
-              <th>תאריך</th>
-              <th>סוג</th>
-              <th>סטאטוס</th>
-              <th>מס תעודה</th>
-              <th>סוג פעולה</th>
-              <th>הערות</th>
-              <th>אישור</th>
-            </tr>
-          </thead>
-          <tbody id="tbodyIt">
-            <tr><td colspan="11" class="empty-msg">טוען נתונים...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- רשימה 3: פריטים כלליים -->
-    <div class="card">
-      <div class="section-header">
-        <div>
-          <h2>פריטים כלליים <span id="genCountBadge" class="section-subtitle">(0 פריטים)</span></h2>
-        </div>
-        <button id="exportGenBtn" class="btn btn-success" onclick="exportCategoryCsv('general')" disabled>ייצא פריטים כלליים (CSV)</button>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>מקט</th>
-              <th>טבוע</th>
-              <th>מחסן</th>
-              <th>כמות</th>
-              <th>תאריך</th>
-              <th>סוג</th>
-              <th>סטאטוס</th>
-              <th>מס תעודה</th>
-              <th>סוג פעולה</th>
-              <th>הערות</th>
-              <th>אישור</th>
-            </tr>
-          </thead>
-          <tbody id="tbodyGeneral">
-            <tr><td colspan="11" class="empty-msg">טוען נתונים...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <div id="usersView" class="hidden">
-    <h1>ניהול משתמשים</h1>
-    <div class="card">
-      <input type="text" id="userFilterInput" placeholder="חיפוש לפי שם או אימייל..." oninput="renderUsersTable()" />
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>שם</th><th>אימייל</th><th>תפקיד</th><th>אתרים</th><th></th></tr>
-          </thead>
-          <tbody id="tbodyUsers"></tbody>
-        </table>
-      </div>
-      <div id="usersMsg" class="status-msg"></div>
-    </div>
-
-    <div id="userSitesCard" class="card hidden">
-      <div class="section-header">
-        <h2>אתרים של <span id="editUserName"></span></h2>
-        <button class="btn btn-outline" onclick="closeUserSites()">סגור</button>
-      </div>
-      <label for="adminSiteSearch">הוספת אתר מהרשימה הכללית (מספר או שם):</label>
-      <div class="search-wrapper">
-        <input type="text" id="adminSiteSearch" placeholder="הקלד מספר אתר או שם אתר..." autocomplete="off" style="margin-bottom:0;" />
-        <div id="adminAutocompleteList" class="autocomplete-list"></div>
-      </div>
-      <div id="userSitesChips" class="chips"></div>
-      <div id="userSitesMsg" class="status-msg"></div>
-    </div>
-  </div>
-
-  <div id="approvalView" class="hidden">
-    <h1>אישור בקשות מיזוג ומחשוב</h1>
-    <div class="card">
-      <div class="toolbar" style="margin-bottom:0;">
-        <label class="radio" style="margin:0;"><input type="checkbox" id="approvalShowAll" onchange="renderApprovals()" /> הצג גם פריטים שכבר טופלו</label>
-        <button class="btn btn-outline" onclick="loadApprovals()">רענן</button>
-      </div>
-      <div id="approvalMsg" class="status-msg"></div>
-    </div>
-    <div id="approvalList"></div>
-  </div>
-
-  <div id="importView" class="hidden">
-    <h1>טעינת מלאי מקובץ CSV</h1>
-    <div class="card">
-      <div class="section-header">
-        <h2>1. בחירת קובץ</h2>
-        <button id="backupBtn" class="btn btn-outline" onclick="downloadInventoryBackup()">הורד גיבוי של המלאי הנוכחי</button>
-      </div>
-      <input type="file" id="csvFile" accept=".csv,.txt,text/csv" />
-      <div id="importMsg" class="status-msg"></div>
-    </div>
-
-    <div id="importSetup" class="hidden">
-      <div class="card">
-        <div class="section-header"><h2>2. התאמת עמודות</h2></div>
-        <div id="mappingGrid" class="map-grid"></div>
-        <div id="mappingNote" style="color:var(--muted); font-size:0.9rem; margin-top:10px;"></div>
-      </div>
-
-      <div class="card">
-        <div class="section-header"><h2>3. בדיקה וטעינה</h2></div>
-        <div id="importSummary" style="font-weight:600; margin-bottom:10px;"></div>
-        <div id="importErrors" style="color:var(--danger); margin-bottom:10px;"></div>
-        <div class="table-wrap"><table id="previewTable"></table></div>
-        <div style="margin:16px 0;">
-          <label class="radio"><input type="radio" name="importMode" value="sites" checked /> החלף רק את המלאי של האתרים שמופיעים בקובץ</label>
-          <label class="radio"><input type="radio" name="importMode" value="all" /> החלף את כל המלאי (אתרים שאינם בקובץ יימחקו)</label>
-        </div>
-        <button id="importBtn" class="btn btn-primary" onclick="runImport()" disabled>טען למלאי</button>
-        <div id="importResult" class="status-msg"></div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<script src="js/config.js?v=1"></script>
-<script src="js/common.js?v=1"></script>
-<script src="js/auth.js?v=1"></script>
-<script src="js/wearout.js?v=1"></script>
-<script src="js/requests.js?v=1"></script>
-<script src="js/users.js?v=1"></script>
-<script src="js/inventory-import.js?v=1"></script>
-<script src="js/pdf.js?v=1"></script>
-<script src="js/approvals.js?v=1"></script>
-</body>
-</html>
+עדכון טבלת המלאי מקובץ CSV
+יצירת בקשת בלאי
+חיפוש אתר (לפי מספר אתר או שם אתר): 
+פריטים זמינים באתר
+0 פריטים 
+בחר אתר למעלה כדי להציג את הפריטים שלו
+פריטים שנבחרו לבלאי
+0 נבחרו 
+גרור פריטים לכאן (או לחץ "+ הוסף")
+הערות לבקשה (אופציונלי):  
+צור בקשה 
+רשימת בקשות בלאי
+רענן נתונים נקה בקשות 
+בלאי מיזוג (0 פריטים)
+ייצא בלאי מיזוג (CSV) 
+מקט   טבוע   מחסן   כמות   תאריך   סוג   סטאטוס   מס תעודה   סוג פעולה   הערות   אישור    
+טוען נתונים...  
+בלאי מחשוב (0 פריטים)
+ייצא בלאי מחשוב (CSV) 
+מקט   טבוע   מחסן   כמות   תאריך   סוג   סטאטוס   מס תעודה   סוג פעולה   הערות   אישור    
+טוען נתונים...  
+פריטים כלליים (0 פריטים)
+ייצא פריטים כלליים (CSV) 
+מקט   טבוע   מחסן   כמות   תאריך   סוג   סטאטוס   מס תעודה   סוג פעולה   הערות   אישור    
+טוען נתונים...  
+ניהול משתמשים
+שם  אימייל  תפקיד  אתרים     
+אתרים של 
+סגור 
+הוספת אתר מהרשימה הכללית (מספר או שם): 
+אישור בקשות מיזוג ומחשוב
+הצג גם פריטים שכבר טופלו רענן 
+יומן פעילות
+רענן 
+זמן  משתמש  פעולה  יעד  פרטים  
+טעינת מלאי מקובץ CSV
+1. בחירת קובץ
+הורד גיבוי של המלאי הנוכחי 
+2. התאמת עמודות
+3. בדיקה וטעינה
+החלף רק את המלאי של האתרים שמופיעים בקובץ  החלף את כל המלאי (אתרים שאינם בקובץ יימחקו) 
+טען למלאי 
