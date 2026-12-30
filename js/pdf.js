@@ -84,14 +84,29 @@ async function generateWearoutPdfBlob(site, items, submitterName) {
   }
 }
 
+// טופס PDF נפרד לכל קבוצת פריטים (מיזוג / מחשוב / רגיל)
 async function downloadWearoutPdf(site, items, submitterName) {
-  const blob = await generateWearoutPdfBlob(site, items, submitterName);
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "wearout_" + site.site_id + "_" + new Date().toISOString().slice(0, 10) + ".pdf";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  const groups = {};
+  items.forEach(item => {
+    const cat = getItemCategory(item.item_id);
+    (groups[cat] = groups[cat] || []).push(item);
+  });
+
+  const date = new Date().toISOString().slice(0, 10);
+  const cats = Object.keys(groups);
+  for (let i = 0; i < cats.length; i++) {
+    const cat = cats[i];
+    const blob = await generateWearoutPdfBlob(site, groups[cat], submitterName);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "wearout_" + site.site_id + "_" + cat + "_" + date + ".pdf";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    // הפסקה קצרה בין הורדות, כדי שהדפדפן לא יחסום הורדות מרובות
+    if (i < cats.length - 1) await new Promise(r => setTimeout(r, 600));
+  }
+  return cats.length;
 }
