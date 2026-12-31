@@ -61,6 +61,10 @@ async function loadSubmissions() {
 
       flattenedRows.push({
         category: getItemCategory(mkt),
+        subId: sub.id,
+        siteName: sub.site_name || "",
+        submitter: sub.submitter || sub.user_email || "",
+        subNotes: sub.notes || "",
         mkt: mkt,
         tavua: cleanBarcode,
         machsan: sub.site_id || item.site_id || "",
@@ -103,7 +107,10 @@ function getCategoryRows(category) {
       String(r.tavua).toLowerCase().includes(q) ||
       String(r.machsan).toLowerCase().includes(q) ||
       String(r.taarich).toLowerCase().includes(q) ||
-      String(r.hearot).toLowerCase().includes(q)
+      String(r.hearot).toLowerCase().includes(q) ||
+      String(r.subId).toLowerCase().includes(q) ||
+      String(r.siteName).toLowerCase().includes(q) ||
+      String(r.submitter).toLowerCase().includes(q)
     );
   });
 }
@@ -122,7 +129,23 @@ function renderSingleTable(tbodyId, badgeId, btnId, rows) {
     return;
   }
 
+  // שורת כותרת לכל בקשה, והפריטים שלה מתחתיה (הרשימה כבר ממוינת לפי בקשה)
+  const perRequest = {};
+  rows.forEach(r => { perRequest[r.subId] = (perRequest[r.subId] || 0) + 1; });
+  let lastSub = null;
+
   rows.forEach(r => {
+    if (r.subId !== lastSub) {
+      lastSub = r.subId;
+      const head = document.createElement("tr");
+      head.className = "group-row";
+      head.innerHTML = '<td colspan="11"><strong>בקשה מס׳ ' + escapeHtml(r.subId) + "</strong>" +
+        " | אתר " + escapeHtml(r.machsan) + (r.siteName ? " - " + escapeHtml(r.siteName) : "") +
+        " | הוגשה ע״י " + escapeHtml(r.submitter || "-") + " בתאריך " + escapeHtml(r.taarich) +
+        " | " + perRequest[r.subId] + " פריטים" +
+        (r.subNotes ? " | הערות: " + escapeHtml(r.subNotes) : "") + "</td>";
+      tbody.appendChild(head);
+    }
     const tr = document.createElement("tr");
     tr.innerHTML =
       "<td>" + escapeHtml(r.mkt) + "</td>" +
