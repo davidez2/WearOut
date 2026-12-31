@@ -1,24 +1,13 @@
-// התחברות, הרשמה, תפקידים וכותרות בקשות
-
-let authMode = "login";
+// התחברות, תפקידים וכותרות בקשות
 
 let session = null;
 
 let userRole = null;
 
-function switchAuthMode(mode) {
-  authMode = mode;
-  document.getElementById("tabLogin").classList.toggle("active", mode === "login");
-  document.getElementById("tabSignup").classList.toggle("active", mode === "signup");
-  document.getElementById("signupNameGroup").classList.toggle("hidden", mode === "login");
-  document.getElementById("authSubmitBtn").textContent = mode === "login" ? "התחבר למערכת" : "הירשם וכנס";
-  document.getElementById("authMsg").textContent = "";
-}
-
+// הרשמה עצמית כבויה: משתמשים חדשים נוצרים ע"י מנהל ב-Supabase (Authentication > Users)
 async function handleAuth() {
   const email = document.getElementById("authEmail").value.trim();
   const password = document.getElementById("authPassword").value;
-  const fullName = document.getElementById("authFullName").value.trim();
   const msgEl = document.getElementById("authMsg");
   const btn = document.getElementById("authSubmitBtn");
 
@@ -27,23 +16,13 @@ async function handleAuth() {
     msgEl.textContent = "נא להזין אימייל וסיסמה.";
     return;
   }
-  if (authMode === "signup" && !fullName) {
-    msgEl.style.color = "var(--danger)";
-    msgEl.textContent = "נא להזין שם מלא להרשמה.";
-    return;
-  }
 
   btn.disabled = true;
   msgEl.style.color = "var(--text)";
   msgEl.textContent = "מתחבר...";
 
-  const endpoint = authMode === "login"
-    ? "/auth/v1/token?grant_type=password"
-    : "/auth/v1/signup";
-
-  const body = authMode === "login"
-    ? { email, password }
-    : { email, password, data: { full_name: fullName } };
+  const endpoint = "/auth/v1/token?grant_type=password";
+  const body = { email, password };
 
   try {
     const res = await fetch(SUPABASE_URL + endpoint, {
@@ -57,12 +36,7 @@ async function handleAuth() {
       throw new Error(data.error_description || data.msg || "שגיאה בהתחברות");
     }
 
-    if (!data.access_token) {
-      msgEl.style.color = "var(--success)";
-      msgEl.textContent = "ההרשמה הצליחה! בדוק את המייל לאישור החשבון ולאחר מכן התחבר.";
-      btn.disabled = false;
-      return;
-    }
+    if (!data.access_token) throw new Error("שגיאה בהתחברות");
 
     session = { access_token: data.access_token, user: data.user };
     localStorage.setItem("sb_session", JSON.stringify(session));
@@ -104,6 +78,7 @@ async function initLoggedInUser() {
   document.getElementById("usersMenuCard").classList.toggle("hidden", !isAdmin());
   document.getElementById("importMenuCard").classList.toggle("hidden", !isAdmin());
   document.getElementById("approvalMenuCard").classList.toggle("hidden", !canApprove());
+  document.getElementById("auditMenuCard").classList.toggle("hidden", !isAdmin());
   document.getElementById("clearRequestsBtn").classList.toggle("hidden", !isAdmin());
   msgEl.textContent = "";
   showView("homeView");
